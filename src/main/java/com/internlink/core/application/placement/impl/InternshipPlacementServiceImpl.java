@@ -25,8 +25,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -48,6 +50,26 @@ public class InternshipPlacementServiceImpl implements InternshipPlacementServic
     private final com.internlink.core.shared.api.PaginatedResponseMapper paginatedResponseMapper;
     private final AcceptanceFormGate acceptanceFormGate;
     private final com.internlink.core.application.organization.TermDepartmentScope termScope;
+    private final JpaStudentFoundApplicationRepository acceptanceFormRepository;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public InternshipPlacementServiceImpl(
+            JpaInternshipPlacementRepository placementRepository,
+            JpaLearningAgreementRepository agreementRepository,
+            JpaUserRepository userRepository,
+            JpaInternshipTermRepository termRepository,
+            SecurityGuard securityGuard,
+            InternshipPlacementMapper placementMapper,
+            PlacementTransitionValidator transitionValidator,
+            PlacementNotificationHelper notificationHelper,
+            PlacementEligibilityService placementEligibility,
+            com.internlink.core.shared.api.PaginatedResponseMapper paginatedResponseMapper,
+            AcceptanceFormGate acceptanceFormGate,
+            com.internlink.core.application.organization.TermDepartmentScope termScope) {
+        this(placementRepository, agreementRepository, userRepository, termRepository, securityGuard,
+            placementMapper, transitionValidator, notificationHelper, placementEligibility,
+            paginatedResponseMapper, acceptanceFormGate, termScope, null);
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -235,9 +257,28 @@ public class InternshipPlacementServiceImpl implements InternshipPlacementServic
 
         placement.setStatus(newStatus);
         InternshipPlacement saved = placementRepository.save(placement);
+        if (newStatus == PlacementStatus.TERMINATED || newStatus == PlacementStatus.TRANSFERRED) {
+            supersedeLinkedAcceptanceForm(saved);
+        }
         notificationHelper.logAndNotifyStatusChange(saved, currentStatus, newStatus, actor.getId());
 
         return placementMapper.toResponse(saved);
+    }
+
+    private void supersedeLinkedAcceptanceForm(InternshipPlacement placement) {
+        if (acceptanceFormRepository == null) return;
+        Optional<com.internlink.core.domain.placement.StudentFoundApplication> linked = Optional.ofNullable(placement.getStudentFoundApplication());
+        if (linked.isEmpty() && placement.getAgreement() != null) {
+            linked = acceptanceFormRepository.findByAgreementId(placement.getAgreement().getId());
+        }
+        if (linked.isEmpty() && placement.getTerm() != null && placement.getStudent() != null) {
+            linked = acceptanceFormRepository.findByTermIdAndStudentIdAndSupersededAtIsNull(
+                placement.getTerm().getId(), placement.getStudent().getId());
+        }
+        linked.filter(form -> !form.isSuperseded()).ifPresent(form -> {
+            form.setSupersededAt(OffsetDateTime.now());
+            acceptanceFormRepository.save(form);
+        });
     }
 
     private User currentActor() {

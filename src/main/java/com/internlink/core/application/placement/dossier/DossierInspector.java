@@ -94,7 +94,8 @@ public class DossierInspector {
             return Optional.of(placement.getStudentFoundApplication());
         }
         if (placement.getTerm() == null || placement.getStudent() == null) return Optional.empty();
-        return acceptanceFormRepository.findByTermIdAndStudentId(placement.getTerm().getId(), placement.getStudent().getId());
+        return acceptanceFormRepository.findByTermIdAndStudentIdAndSupersededAtIsNull(
+            placement.getTerm().getId(), placement.getStudent().getId());
     }
 
     /** M05 chỉ tính theo báo cáo cuối kỳ (FINAL); file báo cáo giữa kỳ cũng là REPORT nên không được dùng làm M05. */

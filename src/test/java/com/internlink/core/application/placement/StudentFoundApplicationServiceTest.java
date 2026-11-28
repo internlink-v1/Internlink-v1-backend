@@ -286,6 +286,24 @@ class StudentFoundApplicationServiceTest {
         assertThat(app.getStatus()).isEqualTo(AcceptanceFormStatus.APPROVED);
     }
 
+    @Test
+    void activeTermAllowsSelfFoundAcceptanceFormWhileDraftAndEvaluatingStayBlocked() {
+        term.setStatus(TermStatus.ACTIVE);
+        actAs(student);
+        var created = studentService.create(request(LocalDate.of(2026, 9, 7), LocalDate.of(2026, 10, 30), null));
+        assertThat(created.status()).isEqualTo(AcceptanceFormStatus.DRAFT);
+
+        term.setStatus(TermStatus.DRAFT);
+        assertThatThrownBy(() -> studentService.create(request(LocalDate.of(2026, 9, 7), LocalDate.of(2026, 10, 30), null)))
+            .isInstanceOf(BadRequestException.class)
+            .hasMessageContaining("chưa mở");
+
+        term.setStatus(TermStatus.EVALUATING);
+        assertThatThrownBy(() -> studentService.create(request(LocalDate.of(2026, 9, 7), LocalDate.of(2026, 10, 30), null)))
+            .isInstanceOf(BadRequestException.class)
+            .hasMessageContaining("chưa mở");
+    }
+
     private void publishPlanWithDeadline(java.time.OffsetDateTime dueAt, String policy) {
         term.setPlanPublishedAt(java.time.OffsetDateTime.now().minusDays(30));
         var due = TermMilestone.builder().term(term).kind(TermMilestone.ACCEPTANCE_FORM_DUE).label("Nộp phiếu")

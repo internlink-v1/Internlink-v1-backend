@@ -46,7 +46,8 @@ public class AcceptanceFormMapper {
             roster != null ? roster.getPhoneNumber() : null, roster != null ? roster.getClassCode() : null,
             roster != null ? roster.getInternshipCourseCode() : null,
             roster != null && roster.getProgram() != null ? roster.getProgram().getName() : null,
-            a.getSubmittedAt(), a.isSubmittedLate());
+            a.getSubmittedAt(), a.isSubmittedLate(),
+            a.getSupersededAt(), a.getReplacesApplication() != null ? a.getReplacesApplication().getId() : null);
     }
 
     private UUID placementId(StudentFoundApplication a) {

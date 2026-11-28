@@ -36,7 +36,7 @@ WITH placements AS (
         AND NOT EXISTS(SELECT 1 FROM job_applications a JOIN job_positions j ON j.id=a.job_id
             WHERE a.student_id=r.claimed_user_id AND j.term_id=t.id AND a.status NOT IN ('WITHDRAWN','REJECTED'))
         AND NOT EXISTS(SELECT 1 FROM student_found_applications a WHERE a.student_id=r.claimed_user_id AND a.term_id=t.id
-            AND a.status NOT IN ('DRAFT','REJECTED'))
+            AND a.superseded_at IS NULL AND a.status NOT IN ('DRAFT','REJECTED'))
     UNION ALL
     SELECT a.student_id,o.id::text,'OFFER_DEADLINE','Lời mời thực tập cần phản hồi','/student/applications',o.expires_at
     FROM placement_offers o JOIN job_applications a ON a.id=o.application_id
@@ -128,7 +128,7 @@ WITH placements AS (
         AND NOT EXISTS(SELECT 1 FROM internship_placements p WHERE p.term_id=t.id AND p.student_id=r.claimed_user_id
             AND p.status NOT IN ('TERMINATED','TRANSFERRED'))
         AND NOT EXISTS(SELECT 1 FROM student_found_applications a WHERE a.student_id=r.claimed_user_id AND a.term_id=t.id
-            AND a.status IN ('SUBMITTED','RECEIVED','APPROVED','PUBLISHED'))
+            AND a.superseded_at IS NULL AND a.status IN ('SUBMITTED','RECEIVED','APPROVED','PUBLISHED'))
     UNION ALL
     SELECT u.id,m.id::text,'ACCEPTANCE_REVIEW_REMINDER','Phiếu tiếp nhận chờ Khoa duyệt','/faculty/acceptance-forms',m.end_at
     FROM term_milestones m JOIN internship_terms t ON t.id=m.term_id

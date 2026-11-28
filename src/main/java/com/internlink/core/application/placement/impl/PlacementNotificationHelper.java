@@ -78,12 +78,40 @@ public class PlacementNotificationHelper {
             null
         );
 
+        boolean allowReplacement = newStatus == PlacementStatus.TRANSFERRED || newStatus == PlacementStatus.TERMINATED;
+        String studentMessage = allowReplacement
+            ? "Đợt thực tập của bạn đã chuyển sang trạng thái: " + newStatus.name()
+                + ". Bạn có thể nộp Phiếu tiếp nhận thay thế cho đơn vị mới tại mục Phiếu tiếp nhận."
+            : "Đợt thực tập của bạn đã chuyển sang trạng thái: " + newStatus.name();
+        String studentLink = allowReplacement ? "/student/acceptance-form" : "/placements/" + saved.getId();
+
         notificationService.sendNotification(
             saved.getStudent().getId(),
             "PLACEMENT_STATUS_CHANGED",
             "Trạng thái thực tập cập nhật",
-            "Đợt thực tập của bạn đã chuyển sang trạng thái: " + newStatus.name(),
-            "/placements/" + saved.getId()
+            studentMessage,
+            studentLink
         );
+
+        String studentName = saved.getStudent().getFullName();
+        if (saved.getLecturer() != null && !saved.getLecturer().getId().equals(actorId)) {
+            notificationService.sendNotification(
+                saved.getLecturer().getId(),
+                "PLACEMENT_STATUS_CHANGED",
+                "Cập nhật trạng thái thực tập của sinh viên",
+                "Đợt thực tập của sinh viên " + studentName + " đã chuyển sang trạng thái: " + newStatus.name(),
+                "/lecturer/supervision"
+            );
+        }
+
+        if (saved.getMentor() != null && !saved.getMentor().getId().equals(actorId)) {
+            notificationService.sendNotification(
+                saved.getMentor().getId(),
+                "PLACEMENT_STATUS_CHANGED",
+                "Cập nhật trạng thái thực tập sinh",
+                "Đợt thực tập của sinh viên " + studentName + " đã chuyển sang trạng thái: " + newStatus.name(),
+                "/placements/" + saved.getId()
+            );
+        }
     }
 }

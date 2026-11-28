@@ -90,8 +90,10 @@ public class AcceptanceFormReviewService {
         for (StudentRoster roster : termScope.rosters(termId, actor)) {
             if (roster.getClaimedUser() == null) continue;
             UUID studentId = roster.getClaimedUser().getId();
-            if (!placements.findByTermIdAndStudentId(termId, studentId).isEmpty()) continue;
-            boolean inProgress = applications.findByTermIdAndStudentId(termId, studentId)
+            boolean hasLivePlacement = placements.findByTermIdAndStudentId(termId, studentId).stream()
+                .anyMatch(p -> p.getStatus() != PlacementStatus.TERMINATED && p.getStatus() != PlacementStatus.TRANSFERRED);
+            if (hasLivePlacement) continue;
+            boolean inProgress = applications.findByTermIdAndStudentIdAndSupersededAtIsNull(termId, studentId)
                 .map(a -> AcceptanceFormStatus.IN_PROGRESS.contains(a.getStatus())).orElse(false);
             if (inProgress) continue;
             notifier.remindMissingForm(studentId, term);

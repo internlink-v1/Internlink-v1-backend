@@ -17,4 +17,5 @@ public record StudentFoundResponse(UUID id, UUID termId, UUID studentId, String 
     OffsetDateTime publishedAt, OffsetDateTime documentsCollectedAt,
     UUID sourceJobId, String sourceJobTitle, String sourceJobCompanyName,
     AcceptanceFormDetails details, String studentPhone, String classCode, String courseCode, String programName,
-    OffsetDateTime submittedAt, boolean submittedLate) {}
+    OffsetDateTime submittedAt, boolean submittedLate,
+    OffsetDateTime supersededAt, UUID replacesApplicationId) {}

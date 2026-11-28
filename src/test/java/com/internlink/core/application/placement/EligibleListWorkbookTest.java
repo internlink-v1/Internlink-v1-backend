@@ -49,6 +49,6 @@ class EligibleListWorkbookTest {
         return new StudentFoundResponse(null, null, null, host, null, null, null, null, null, null, null,
             "PUBLISHED", null, null, null, null, name, code, null, null, null, null, credits, null,
             null, null, null, null, null, null, null, null, null, null, "DI22V7A1", course, "Kỹ thuật phần mềm",
-            null, false);
+            null, false, null, null);
     }
 }

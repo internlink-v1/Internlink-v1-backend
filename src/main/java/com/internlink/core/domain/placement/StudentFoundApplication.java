@@ -97,8 +97,20 @@ public class StudentFoundApplication extends BaseEntity {
     private OffsetDateTime documentsCollectedAt;
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "documents_collected_by_user_id")
     private User documentsCollectedBy;
+    @Column(name = "superseded_at")
+    private OffsetDateTime supersededAt;
+    @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "replaces_application_id")
+    private StudentFoundApplication replacesApplication;
 
     public boolean isSystemOffer() {
         return AcceptanceFormSource.SYSTEM_OFFER.equals(source);
+    }
+
+    public boolean isSuperseded() {
+        return supersededAt != null;
+    }
+
+    public boolean isReplacement() {
+        return replacesApplication != null;
     }
 }

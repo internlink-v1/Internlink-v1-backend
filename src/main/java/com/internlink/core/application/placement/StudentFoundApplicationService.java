@@ -46,7 +46,8 @@ public class StudentFoundApplicationService {
             .orElseThrow(() -> new ResourceNotFoundException("InternshipTerm", "id", request.termId()));
         TermGuard.requireNotClosed(term);
         var agreement = request.agreementId() == null ? null : requireUsableAgreement(request.agreementId(), student, term);
-        if (agreement == null && term.getStatus() != TermStatus.REGISTRATION_OPEN && term.getStatus() != TermStatus.APPLICATION_OPEN)
+        if (agreement == null && term.getStatus() != TermStatus.REGISTRATION_OPEN
+                && term.getStatus() != TermStatus.APPLICATION_OPEN && term.getStatus() != TermStatus.ACTIVE)
             throw new BadRequestException("Kỳ thực tập chưa mở hoặc đã đóng đăng ký nơi tự tìm");
         var roster = requireRoster(term, student);
         if (applications.findByTermIdAndStudentId(term.getId(), student.getId()).isPresent()
