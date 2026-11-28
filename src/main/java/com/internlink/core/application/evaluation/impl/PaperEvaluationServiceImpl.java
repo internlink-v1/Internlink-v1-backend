@@ -5,14 +5,17 @@ import com.internlink.core.application.evaluation.PaperEvaluationService;
 import com.internlink.core.application.system.AuditLogService;
 import com.internlink.core.domain.auth.User;
 import com.internlink.core.domain.evaluation.AssessmentComponentScore;
+import com.internlink.core.domain.evaluation.PaperEvaluationScan;
 import com.internlink.core.domain.evaluation.RubricEvaluation;
 import com.internlink.core.domain.placement.InternshipPlacement;
+import com.internlink.core.domain.placement.SealedEnvelopeStatus;
 import com.internlink.core.domain.placement.PortfolioForm;
 import com.internlink.core.domain.system.Document;
 import com.internlink.core.infrastructure.persistence.jpa.*;
 import com.internlink.core.presentation.evaluation.dto.request.PaperEvaluationOverrideRequest;
 import com.internlink.core.presentation.evaluation.dto.response.RubricEvaluationResponse;
 import com.internlink.core.shared.enums.ContextType;
+import com.internlink.core.shared.enums.DocumentType;
 import com.internlink.core.shared.enums.RubricStage;
 import com.internlink.core.shared.enums.UserRole;
 import com.internlink.core.shared.exception.BadRequestException;
@@ -38,6 +41,7 @@ public class PaperEvaluationServiceImpl implements PaperEvaluationService {
     private final JpaAssessmentComponentScoreRepository componentScoreRepository;
     private final JpaPortfolioFormRepository portfolioFormRepository;
     private final JpaDocumentRepository documentRepository;
+    private final JpaPaperEvaluationScanRepository paperScanRepository;
     private final AuditLogService auditLogService;
 
     @Override
@@ -46,6 +50,12 @@ public class PaperEvaluationServiceImpl implements PaperEvaluationService {
         InternshipPlacement placement = placementRepository.findById(request.getPlacementId())
             .orElseThrow(() -> new ResourceNotFoundException("InternshipPlacement", "id", request.getPlacementId()));
         TermGuard.requireNotClosed(placement.getTerm());
+        if (placement.getSealedEnvelopeStatus() != SealedEnvelopeStatus.RECEIVED) {
+            throw new BadRequestException("Chưa xác nhận đã nhận phong bì M02/M03 bản chính");
+        }
+        if (request.getEvidenceDocumentId() == null) {
+            throw new BadRequestException("Cần bản scan phiếu điểm M03 để nhập điểm giấy");
+        }
 
         User actor = userRepository.findById(actorUserId)
             .orElseThrow(() -> new ResourceNotFoundException("User", "id", actorUserId));
@@ -60,12 +70,10 @@ public class PaperEvaluationServiceImpl implements PaperEvaluationService {
             throw new BadRequestException("Chỉ GVHD phụ trách hoặc Quản lý khoa mới được số hóa phiếu đánh giá cơ quan");
         }
 
-        Document evidenceDoc = null;
-        if (request.getEvidenceDocumentId() != null) {
-            evidenceDoc = documentRepository.findById(request.getEvidenceDocumentId())
-                .filter(d -> d.getContextType() == ContextType.PLACEMENT && d.getContextId().equals(placement.getId()))
-                .orElse(null);
-        }
+        Document evidenceDoc = documentRepository.findById(request.getEvidenceDocumentId())
+            .filter(d -> d.getContextType() == ContextType.PLACEMENT && d.getContextId().equals(placement.getId())
+                && d.getDocumentType() == DocumentType.EXTERNAL_EVALUATION && "ACTIVE".equals(d.getStatus()))
+            .orElseThrow(() -> new BadRequestException("Bản scan M03 không thuộc lần thực tập này"));
 
         // 1. Cập nhật hoặc tạo RubricEvaluation của Cán bộ cơ quan
         User mentorUser = placement.getMentor() != null ? placement.getMentor() : actor;
@@ -110,6 +118,17 @@ public class PaperEvaluationServiceImpl implements PaperEvaluationService {
             "TOTAL", request.getMentorScore()
         ));
         componentScoreRepository.save(compScore);
+
+        evidenceDoc.setReviewStatus("APPROVED");
+        evidenceDoc.setReviewedBy(actor);
+        evidenceDoc.setReviewedAt(OffsetDateTime.now());
+        documentRepository.save(evidenceDoc);
+        if (!paperScanRepository.existsByPlacementIdAndDocumentId(placement.getId(), evidenceDoc.getId())) {
+            paperScanRepository.save(PaperEvaluationScan.builder().placement(placement).document(evidenceDoc)
+                .scannedBy(actor).model("MANUAL").reading(Map.of("source", "MANUAL"))
+                .confirmed(Map.of("source", "MANUAL")).confirmedScore(request.getMentorScore())
+                .confirmedAt(OffsetDateTime.now()).build());
+        }
 
         // 3. Đồng bộ form M03 sang CONFIRMED
         portfolioFormRepository.findByPlacementIdAndKind(placement.getId(), "M03").ifPresent(f -> {

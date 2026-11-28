@@ -1,6 +1,7 @@
 package com.internlink.core.application.evaluation.scan;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -11,6 +12,7 @@ import com.internlink.core.application.system.notification.PlacementWorkflowNoti
 import com.internlink.core.domain.auth.User;
 import com.internlink.core.domain.evaluation.PaperEvaluationScan;
 import com.internlink.core.domain.placement.InternshipPlacement;
+import com.internlink.core.domain.placement.SealedEnvelopeStatus;
 import com.internlink.core.domain.system.Document;
 import com.internlink.core.infrastructure.integration.ai.AiServiceClient;
 import com.internlink.core.infrastructure.persistence.jpa.*;
@@ -54,7 +56,8 @@ class PaperScanServiceTest {
     void confirmingScanAlsoApprovesM03InDossier() {
         User lecturer = User.builder().role(UserRole.LECTURER).build();
         lecturer.setId(UUID.randomUUID());
-        InternshipPlacement placement = InternshipPlacement.builder().lecturer(lecturer).build();
+        InternshipPlacement placement = InternshipPlacement.builder().lecturer(lecturer)
+                .sealedEnvelopeStatus(SealedEnvelopeStatus.RECEIVED).build();
         placement.setId(UUID.randomUUID());
         Document sheet = Document.builder().contextType(ContextType.PLACEMENT).contextId(placement.getId())
                 .documentType(DocumentType.EXTERNAL_EVALUATION).status("ACTIVE").build();
@@ -78,5 +81,51 @@ class PaperScanServiceTest {
         assertThat(sheet.getReviewedAt()).isNotNull();
         verify(documents).save(sheet);
         verify(notifications).dossierReviewed(placement, lecturer.getId(), "M03", true, null);
+    }
+
+    @Test
+    void demoScanDoesNotCreateOfficialScoreOrApproveDossier() {
+        User lecturer = User.builder().role(UserRole.LECTURER).build();
+        lecturer.setId(UUID.randomUUID());
+        InternshipPlacement placement = InternshipPlacement.builder().lecturer(lecturer)
+                .sealedEnvelopeStatus(SealedEnvelopeStatus.DEMO).build();
+        placement.setId(UUID.randomUUID());
+        Document sheet = Document.builder().contextType(ContextType.PLACEMENT).contextId(placement.getId())
+                .documentType(DocumentType.EXTERNAL_EVALUATION).status("ACTIVE").build();
+        sheet.setId(UUID.randomUUID());
+        PaperEvaluationScan scan = PaperEvaluationScan.builder().placement(placement).document(sheet)
+                .scannedBy(lecturer).reading(Map.of("criteria", List.of())).build();
+        scan.setId(UUID.randomUUID());
+        when(security.currentUser()).thenReturn(CustomUserDetail.create(lecturer));
+        when(users.findById(lecturer.getId())).thenReturn(Optional.of(lecturer));
+        when(scans.findById(scan.getId())).thenReturn(Optional.of(scan));
+        when(placements.findById(placement.getId())).thenReturn(Optional.of(placement));
+        when(scans.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        var result = service().confirm(scan.getId(),
+                new PaperScanConfirmRequest(Map.of("I.4", new BigDecimal("8")), null, List.of(), null));
+
+        assertThat(result.confirmedScore()).isEqualByComparingTo("8.0");
+        assertThat(sheet.getReviewStatus()).isEqualTo("PENDING");
+        verifyNoInteractions(componentScores, paperEvaluations);
+    }
+
+    @Test
+    void scanCannotBeConfirmedBeforeEnvelopeReceipt() {
+        User lecturer = User.builder().role(UserRole.LECTURER).build();
+        lecturer.setId(UUID.randomUUID());
+        InternshipPlacement placement = InternshipPlacement.builder().lecturer(lecturer).build();
+        placement.setId(UUID.randomUUID());
+        PaperEvaluationScan scan = PaperEvaluationScan.builder().placement(placement).build();
+        scan.setId(UUID.randomUUID());
+        when(security.currentUser()).thenReturn(CustomUserDetail.create(lecturer));
+        when(users.findById(lecturer.getId())).thenReturn(Optional.of(lecturer));
+        when(scans.findById(scan.getId())).thenReturn(Optional.of(scan));
+        when(placements.findById(placement.getId())).thenReturn(Optional.of(placement));
+
+        assertThatThrownBy(() -> service().confirm(scan.getId(),
+                new PaperScanConfirmRequest(Map.of("I.4", new BigDecimal("8")), null, List.of(), null)))
+            .hasMessageContaining("phong bì");
+        verifyNoInteractions(componentScores, paperEvaluations);
     }
 }

@@ -55,6 +55,11 @@ public class DossierResponseMapper {
             .isLocked(lockReason != null)
             .lockReason(lockReason)
             .deadline(deadline)
+            .sealedEnvelopeStatus(placement != null ? placement.getSealedEnvelopeStatus().name() : "NOT_RECEIVED")
+            .sealedEnvelopeReceivedAt(placement != null ? placement.getSealedEnvelopeReceivedAt() : null)
+            .sealedEnvelopeReceivedBy(placement != null && placement.getSealedEnvelopeReceivedBy() != null
+                ? placement.getSealedEnvelopeReceivedBy().getFullName() : null)
+            .sealedEnvelopeNote(placement != null ? placement.getSealedEnvelopeNote() : null)
             .items(snapshot.entries().stream().map(e -> toItem(placementId, e)).toList())
             .build();
     }

@@ -99,6 +99,9 @@ public class StudentDossierServiceImpl implements StudentDossierService {
 
         DossierItem item = DossierItem.ofTemplateCode(templateCode)
             .orElseThrow(() -> new BadRequestException("Mã biểu mẫu hồ sơ không hợp lệ: " + templateCode));
+        if (item == DossierItem.M02 || item == DossierItem.M03) {
+            throw new BadRequestException("M02/M03 được giao trong phong bì niêm phong cho GVHD; GVHD xác nhận nhận và số hóa phiếu điểm M03");
+        }
         boolean alreadyApproved = dossierInspector.inspect(placement).entry(item)
             .map(DossierEntry::isApproved).orElse(false);
         if (alreadyApproved) {

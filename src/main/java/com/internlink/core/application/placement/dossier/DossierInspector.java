@@ -3,11 +3,13 @@ package com.internlink.core.application.placement.dossier;
 import com.internlink.core.domain.auth.User;
 import com.internlink.core.domain.placement.AcceptanceFormStatus;
 import com.internlink.core.domain.placement.InternshipPlacement;
+import com.internlink.core.domain.placement.SealedEnvelopeStatus;
 import com.internlink.core.domain.placement.InternshipReport;
 import com.internlink.core.domain.placement.StudentFoundApplication;
 import com.internlink.core.domain.system.Document;
 import com.internlink.core.infrastructure.persistence.jpa.JpaDocumentRepository;
 import com.internlink.core.infrastructure.persistence.jpa.JpaInternshipReportRepository;
+import com.internlink.core.infrastructure.persistence.jpa.JpaPaperEvaluationScanRepository;
 import com.internlink.core.infrastructure.persistence.jpa.JpaStudentFoundApplicationRepository;
 import com.internlink.core.shared.enums.ContextType;
 import com.internlink.core.shared.exception.BadRequestException;
@@ -34,6 +36,7 @@ public class DossierInspector {
     private final JpaDocumentRepository documentRepository;
     private final JpaInternshipReportRepository reportRepository;
     private final JpaStudentFoundApplicationRepository acceptanceFormRepository;
+    private final JpaPaperEvaluationScanRepository paperScanRepository;
 
     public DossierSnapshot inspect(InternshipPlacement placement) {
         if (placement == null) {
@@ -46,6 +49,8 @@ public class DossierInspector {
                 case FORM_04 -> acceptanceEntry(placement, latest(docs, item));
                 case M05 -> reportEntry(placement);
                 case M04 -> new DossierEntry(item, DossierEntry.MISSING, null, null, null, null, false);
+                case M02 -> envelopeEntry(placement);
+                case M03 -> scanEntry(placement, latest(docs, item));
                 default -> documentEntry(item, latest(docs, item));
             });
         }
@@ -73,6 +78,25 @@ public class DossierInspector {
         }
         String status = doc.getReviewStatus() != null ? doc.getReviewStatus() : DossierEntry.PENDING;
         return new DossierEntry(item, status, doc, doc.getReviewNote(), nameOf(doc.getReviewedBy()), doc.getReviewedAt(), false);
+    }
+
+    private DossierEntry envelopeEntry(InternshipPlacement placement) {
+        SealedEnvelopeStatus status = placement.getSealedEnvelopeStatus();
+        boolean received = status == SealedEnvelopeStatus.RECEIVED;
+        String entryStatus = received ? DossierEntry.APPROVED
+            : status == SealedEnvelopeStatus.NEEDS_CORRECTION ? DossierEntry.REVISION_REQUIRED
+            : status == SealedEnvelopeStatus.DEMO ? DossierEntry.PENDING : DossierEntry.MISSING;
+        return new DossierEntry(DossierItem.M02, entryStatus, null, placement.getSealedEnvelopeNote(),
+            nameOf(placement.getSealedEnvelopeReceivedBy()), placement.getSealedEnvelopeReceivedAt(), false);
+    }
+
+    private DossierEntry scanEntry(InternshipPlacement placement, Document doc) {
+        if (doc == null) return documentEntry(DossierItem.M03, null);
+        boolean verified = placement.getSealedEnvelopeStatus() == SealedEnvelopeStatus.RECEIVED
+            && paperScanRepository.existsByPlacementIdAndDocumentIdAndConfirmedAtIsNotNull(placement.getId(), doc.getId())
+            && DossierEntry.APPROVED.equals(doc.getReviewStatus());
+        return new DossierEntry(DossierItem.M03, verified ? DossierEntry.APPROVED : DossierEntry.PENDING,
+            doc, doc.getReviewNote(), nameOf(doc.getReviewedBy()), doc.getReviewedAt(), false);
     }
 
     /** Văn phòng đã nhận bản giấy phiếu tiếp nhận thì Mẫu 04 coi như đạt, không cần GVHD duyệt lại. */

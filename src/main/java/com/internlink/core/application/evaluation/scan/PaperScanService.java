@@ -9,6 +9,7 @@ import com.internlink.core.application.system.notification.PlacementWorkflowNoti
 import com.internlink.core.domain.auth.User;
 import com.internlink.core.domain.evaluation.PaperEvaluationScan;
 import com.internlink.core.domain.placement.InternshipPlacement;
+import com.internlink.core.domain.placement.SealedEnvelopeStatus;
 import com.internlink.core.domain.system.Document;
 import com.internlink.core.infrastructure.integration.ai.AiServiceClient;
 import com.internlink.core.infrastructure.persistence.jpa.*;
@@ -93,18 +94,22 @@ public class PaperScanService {
                 .orElseThrow(() -> new ResourceNotFoundException("PaperEvaluationScan", "id", scanId));
         InternshipPlacement placement = lecturerPlacement(scan.getPlacement().getId(), actor);
         if (scan.getConfirmedAt() != null) throw new BadRequestException("Phiếu này đã được xác nhận");
+        SealedEnvelopeStatus envelope = placement.getSealedEnvelopeStatus();
+        if (envelope != SealedEnvelopeStatus.RECEIVED && envelope != SealedEnvelopeStatus.DEMO) {
+            throw new BadRequestException("GVHD cần ghi nhận đã nhận phong bì M02/M03 trước khi xác nhận bản scan điểm");
+        }
 
         Map<String, BigDecimal> criteria = criteria(request.criteriaScores());
         BigDecimal score = PaperScanRules.average(criteria.values());
         if (score == null) throw new BadRequestException("Cần ít nhất một tiêu chí có điểm");
-        String componentCode = companyComponent(placement);
-        if (componentCode != null) {
+        String componentCode = envelope == SealedEnvelopeStatus.DEMO ? null : companyComponent(placement);
+        if (envelope == SealedEnvelopeStatus.RECEIVED && componentCode != null) {
             Map<String, BigDecimal> present = new LinkedHashMap<>();
             criteria.forEach((code, value) -> { if (value != null) present.put(code, value); });
             var saved = componentScores.submit(new ComponentScoreRequest(placement.getId(), componentCode, score,
                     present, scan.getDocument().getId(), "OFFLINE"));
             componentScores.verify(saved.id());
-        } else {
+        } else if (envelope == SealedEnvelopeStatus.RECEIVED) {
             paperEvaluations.savePaperEvaluation(actor.getId(), PaperEvaluationOverrideRequest.builder()
                     .placementId(placement.getId()).mentorScore(score)
                     .mentorFeedback(blank(request.comments()) ? "Số hóa từ Phiếu đánh giá M-TT-03" : request.comments().trim())
@@ -122,7 +127,7 @@ public class PaperScanService {
         scan.setConfirmedScore(score);
         scan.setEditedFields(PaperScanRules.editedFields(PaperScanRules.criteriaScores(scan.getReading()), criteria));
         scan.setConfirmedAt(OffsetDateTime.now());
-        approveDossierCopy(placement, scan.getDocument(), actor);
+        if (envelope == SealedEnvelopeStatus.RECEIVED) approveDossierCopy(placement, scan.getDocument(), actor);
         return response(scans.save(scan));
     }
 

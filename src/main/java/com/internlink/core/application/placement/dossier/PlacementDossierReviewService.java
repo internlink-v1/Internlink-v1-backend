@@ -4,6 +4,7 @@ import com.internlink.core.application.placement.InternshipReportService;
 import com.internlink.core.application.system.notification.PlacementWorkflowNotificationHelper;
 import com.internlink.core.domain.auth.User;
 import com.internlink.core.domain.placement.InternshipPlacement;
+import com.internlink.core.domain.placement.SealedEnvelopeStatus;
 import com.internlink.core.domain.placement.InternshipReport;
 import com.internlink.core.domain.system.Document;
 import com.internlink.core.infrastructure.persistence.jpa.JpaDocumentRepository;
@@ -74,6 +75,9 @@ public class PlacementDossierReviewService {
         DossierItem item = DossierItem.ofDocumentType(document.getDocumentType())
             .filter(DossierItem::mandatory)
             .orElseThrow(() -> new BadRequestException("Tệp này không phải biểu mẫu trong hồ sơ nộp Khoa"));
+        if (item == DossierItem.M02 || item == DossierItem.M03) {
+            throw new BadRequestException("M02 xác nhận qua phong bì; M03 duyệt khi GVHD xác nhận bản scan điểm");
+        }
 
         DossierEntry current = inspector.inspect(placement).entry(item).orElseThrow();
         if (current.approvedByOffice()) {
@@ -97,6 +101,26 @@ public class PlacementDossierReviewService {
             notifications.dossierReviewed(placement, lecturer.getId(), item.shortLabel(),
                 DossierEntry.APPROVED.equals(normalized), trimmedNote);
         }
+        return responseMapper.toResponse(placement, inspector.inspect(placement));
+    }
+
+    @Transactional
+    public StudentDossierResponse updateEnvelope(UUID placementId, SealedEnvelopeStatus status, String note) {
+        InternshipPlacement placement = placement(placementId);
+        TermGuard.requireNotClosed(placement.getTerm());
+        User lecturer = actor();
+        ResourceAuthorization.require(ResourceAuthorization.supervises(lecturer, placement));
+        if (status == null || status == SealedEnvelopeStatus.NOT_RECEIVED) {
+            throw new BadRequestException("Chọn Đã nhận, Demo hoặc Cần bổ sung");
+        }
+        if (status == SealedEnvelopeStatus.NEEDS_CORRECTION && (note == null || note.isBlank())) {
+            throw new BadRequestException("Cần ghi lý do khi phong bì chưa đạt");
+        }
+        placement.setSealedEnvelopeStatus(status);
+        placement.setSealedEnvelopeReceivedAt(status == SealedEnvelopeStatus.RECEIVED ? OffsetDateTime.now() : null);
+        placement.setSealedEnvelopeReceivedBy(status == SealedEnvelopeStatus.RECEIVED ? lecturer : null);
+        placement.setSealedEnvelopeNote(note == null || note.isBlank() ? null : note.trim());
+        placementRepository.save(placement);
         return responseMapper.toResponse(placement, inspector.inspect(placement));
     }
 

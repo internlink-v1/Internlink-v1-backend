@@ -21,7 +21,7 @@ public class InternshipAnalyticsController {
     private final InternshipAnalyticsService analyticsService;
 
     @GetMapping("/term/{termId}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'FACULTY_ADMIN', 'LECTURER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'SCHOOL_OFFICE', 'FACULTY_ADMIN', 'LECTURER')")
     public ResponseEntity<ApiResponse<InternshipAnalyticsResponse>> getTermAnalytics(
         @PathVariable UUID termId
     ) {

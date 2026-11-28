@@ -33,6 +33,10 @@ public class StudentDossierResponse {
     private boolean isLocked;
     private String lockReason;
     private OffsetDateTime deadline;
+    private String sealedEnvelopeStatus;
+    private OffsetDateTime sealedEnvelopeReceivedAt;
+    private String sealedEnvelopeReceivedBy;
+    private String sealedEnvelopeNote;
 
     @Builder.Default
     private List<StudentDossierItemDto> items = List.of();

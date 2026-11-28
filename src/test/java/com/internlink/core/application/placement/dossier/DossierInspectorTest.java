@@ -3,6 +3,7 @@ package com.internlink.core.application.placement.dossier;
 import com.internlink.core.domain.auth.User;
 import com.internlink.core.domain.placement.AcceptanceFormStatus;
 import com.internlink.core.domain.placement.InternshipPlacement;
+import com.internlink.core.domain.placement.SealedEnvelopeStatus;
 import com.internlink.core.domain.placement.InternshipReport;
 import com.internlink.core.domain.placement.StudentFoundApplication;
 import com.internlink.core.domain.system.Document;
@@ -34,13 +35,14 @@ class DossierInspectorTest {
     @Mock private JpaDocumentRepository documentRepository;
     @Mock private JpaInternshipReportRepository reportRepository;
     @Mock private JpaStudentFoundApplicationRepository acceptanceFormRepository;
+    @Mock private com.internlink.core.infrastructure.persistence.jpa.JpaPaperEvaluationScanRepository paperScanRepository;
 
     private DossierInspector inspector;
     private InternshipPlacement placement;
 
     @BeforeEach
     void setUp() {
-        inspector = new DossierInspector(documentRepository, reportRepository, acceptanceFormRepository);
+        inspector = new DossierInspector(documentRepository, reportRepository, acceptanceFormRepository, paperScanRepository);
         placement = InternshipPlacement.builder().build();
         placement.setId(UUID.randomUUID());
     }
@@ -67,10 +69,13 @@ class DossierInspectorTest {
     @Test
     void completeOnlyWhenEveryMandatoryItemIsApproved() {
         OffsetDateTime now = OffsetDateTime.now();
+        placement.setSealedEnvelopeStatus(SealedEnvelopeStatus.RECEIVED);
+        Document m03 = doc(DocumentType.EXTERNAL_EVALUATION, "APPROVED", now);
+        when(paperScanRepository.existsByPlacementIdAndDocumentIdAndConfirmedAtIsNotNull(placement.getId(), m03.getId()))
+            .thenReturn(true);
         docs(doc(DocumentType.ACCEPTANCE_LETTER, "APPROVED", now),
             doc(DocumentType.AGREEMENT, "APPROVED", now),
-            doc(DocumentType.EVIDENCE, "APPROVED", now),
-            doc(DocumentType.EXTERNAL_EVALUATION, "APPROVED", now));
+            m03);
         finalReport("APPROVED");
 
         DossierSnapshot snapshot = inspector.inspect(placement);
@@ -93,12 +98,13 @@ class DossierInspectorTest {
 
         assertThat(snapshot.isComplete()).isFalse();
         assertThat(snapshot.approvedCount()).isEqualTo(1);
-        assertThat(snapshot.submittedCount()).isEqualTo(4);
+        assertThat(snapshot.submittedCount()).isEqualTo(3);
         assertThat(snapshot.problems())
-            .containsExactly("M01 chờ GVHD duyệt", "M02 cần nộp lại", "M03 chưa nộp", "M05 chờ GVHD duyệt");
+            .containsExactly("M01 chờ GVHD duyệt", "Chưa nhận phong bì M02/M03",
+                "M03 chưa có bản scan điểm đã xác nhận", "M05 chờ GVHD duyệt");
         assertThatThrownBy(() -> inspector.requireComplete(placement))
             .isInstanceOf(BadRequestException.class)
-            .hasMessageContaining("M03 chưa nộp");
+            .hasMessageContaining("M03 chưa có bản scan điểm đã xác nhận");
     }
 
     @Test

@@ -14,6 +14,7 @@ import org.hibernate.type.SqlTypes;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.Map;
 
 @Entity
@@ -85,4 +86,19 @@ public class InternshipPlacement extends BaseEntity {
     @Builder.Default
     @Column(name = "supervision_mode", nullable = false, length = 30)
     private SupervisionMode supervisionMode = SupervisionMode.ACADEMIC_FOLLOWUP;
+
+    @Enumerated(EnumType.STRING)
+    @Builder.Default
+    @Column(name = "sealed_envelope_status", nullable = false, length = 20)
+    private SealedEnvelopeStatus sealedEnvelopeStatus = SealedEnvelopeStatus.NOT_RECEIVED;
+
+    @Column(name = "sealed_envelope_received_at")
+    private OffsetDateTime sealedEnvelopeReceivedAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "sealed_envelope_received_by")
+    private User sealedEnvelopeReceivedBy;
+
+    @Column(name = "sealed_envelope_note")
+    private String sealedEnvelopeNote;
 }

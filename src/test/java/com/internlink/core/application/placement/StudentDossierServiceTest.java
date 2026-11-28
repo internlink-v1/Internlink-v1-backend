@@ -63,7 +63,8 @@ class StudentDossierServiceTest {
             documentRepository,
             reportRepository,
             storageServiceRouter,
-            new DossierInspector(documentRepository, reportRepository, acceptanceFormRepository),
+            new DossierInspector(documentRepository, reportRepository, acceptanceFormRepository,
+                org.mockito.Mockito.mock(com.internlink.core.infrastructure.persistence.jpa.JpaPaperEvaluationScanRepository.class)),
             new DossierResponseMapper(),
             notifications
         );

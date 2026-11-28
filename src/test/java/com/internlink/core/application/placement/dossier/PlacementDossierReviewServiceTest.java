@@ -4,6 +4,7 @@ import com.internlink.core.application.placement.InternshipReportService;
 import com.internlink.core.application.system.notification.PlacementWorkflowNotificationHelper;
 import com.internlink.core.domain.auth.User;
 import com.internlink.core.domain.placement.InternshipPlacement;
+import com.internlink.core.domain.placement.SealedEnvelopeStatus;
 import com.internlink.core.domain.system.Document;
 import com.internlink.core.infrastructure.persistence.jpa.JpaDocumentRepository;
 import com.internlink.core.infrastructure.persistence.jpa.JpaInternshipPlacementRepository;
@@ -59,7 +60,8 @@ class PlacementDossierReviewServiceTest {
 
     @BeforeEach
     void setUp() {
-        DossierInspector inspector = new DossierInspector(documentRepository, reportRepository, acceptanceFormRepository);
+        DossierInspector inspector = new DossierInspector(documentRepository, reportRepository, acceptanceFormRepository,
+            org.mockito.Mockito.mock(com.internlink.core.infrastructure.persistence.jpa.JpaPaperEvaluationScanRepository.class));
         service = new PlacementDossierReviewService(placementRepository, documentRepository, reportRepository,
             userRepository, securityGuard, inspector, new DossierResponseMapper(), reportService, notifications);
 
@@ -95,6 +97,26 @@ class PlacementDossierReviewServiceTest {
         assertThat(agreement.getReviewedBy()).isSameAs(lecturer);
         assertThat(response.getApprovedCount()).isEqualTo(1);
         verify(notifications).dossierReviewed(placement, lecturer.getId(), "M01", true, null);
+    }
+
+    @Test
+    void supervisorRecordsEnvelopeReceiptWithIdentityAndTime() {
+        var response = service.updateEnvelope(placement.getId(), SealedEnvelopeStatus.RECEIVED, "Đã kiểm tra bản chính");
+
+        assertThat(placement.getSealedEnvelopeStatus()).isEqualTo(SealedEnvelopeStatus.RECEIVED);
+        assertThat(placement.getSealedEnvelopeReceivedBy()).isSameAs(lecturer);
+        assertThat(placement.getSealedEnvelopeReceivedAt()).isNotNull();
+        assertThat(response.getSealedEnvelopeStatus()).isEqualTo("RECEIVED");
+        verify(placementRepository).save(placement);
+    }
+
+    @Test
+    void demoStatusCannotMasqueradeAsPhysicalReceipt() {
+        var response = service.updateEnvelope(placement.getId(), SealedEnvelopeStatus.DEMO, "Mẫu chưa ký/mộc");
+
+        assertThat(response.getSealedEnvelopeStatus()).isEqualTo("DEMO");
+        assertThat(placement.getSealedEnvelopeReceivedAt()).isNull();
+        assertThat(placement.getSealedEnvelopeReceivedBy()).isNull();
     }
 
     @Test

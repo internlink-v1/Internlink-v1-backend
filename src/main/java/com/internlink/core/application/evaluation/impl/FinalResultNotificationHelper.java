@@ -32,14 +32,15 @@ public class FinalResultNotificationHelper {
         );
 
         UUID studentId = saved.getPlacement().getStudent().getId();
-        notificationService.sendNotification(
+        notificationService.publishNotification(
             studentId,
             "FINAL_RESULT_PUBLISHED",
             "Kết quả thực tập chính thức đã công bố",
             String.format("Kết quả thực tập của bạn: Điểm %.1f (Điểm chữ %s, Thang 4: %.1f). Kết quả: %s.",
                 total10, ctuGrade.getLetterGrade(), ctuGrade.getScoreScale4(),
                 resolvedStatus == ResultStatus.PASSED ? "ĐẠT" : "KHÔNG ĐẠT"),
-            "/final-results/placement/" + saved.getPlacement().getId()
+            "/final-results/placement/" + saved.getPlacement().getId(),
+            true
         );
     }
 
@@ -69,14 +70,15 @@ public class FinalResultNotificationHelper {
         );
 
         UUID studentId = saved.getPlacement().getStudent().getId();
-        notificationService.sendNotification(
+        notificationService.publishNotification(
             studentId,
             "FINAL_RESULT_PUBLISHED",
             "Kết quả thực tập chính thức đã công bố",
             String.format("Kết quả thực tập của bạn: Điểm %.1f (Điểm chữ %s, Thang 4: %.1f). Kết quả: %s.",
                 saved.getFinalScore(), ctuGrade.getLetterGrade(), ctuGrade.getScoreScale4(),
                 saved.getResultStatus() == ResultStatus.PASSED ? "ĐẠT" : "KHÔNG ĐẠT"),
-            "/final-results/placement/" + placementId
+            "/final-results/placement/" + placementId,
+            true
         );
     }
 }

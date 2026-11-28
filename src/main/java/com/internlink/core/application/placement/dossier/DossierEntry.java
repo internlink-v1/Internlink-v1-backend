@@ -30,11 +30,22 @@ public record DossierEntry(
     }
 
     public boolean isSubmitted() {
-        return document != null || approvedByOffice;
+        return document != null || approvedByOffice || isApproved();
     }
 
     /** Mô tả ngắn cho thông báo lỗi và cột Excel, ví dụ "M03 chưa nộp". */
     public String problemLabel() {
+        if (item == DossierItem.M02) {
+            return switch (status) {
+                case MISSING -> "Chưa nhận phong bì M02/M03";
+                case PENDING -> "Phong bì M02/M03 chỉ ở chế độ demo";
+                case REVISION_REQUIRED -> "Phong bì M02/M03 cần bổ sung";
+                default -> "";
+            };
+        }
+        if (item == DossierItem.M03 && !isApproved()) {
+            return "M03 chưa có bản scan điểm đã xác nhận";
+        }
         return item.shortLabel() + switch (status) {
             case MISSING -> " chưa nộp";
             case PENDING -> " chờ GVHD duyệt";

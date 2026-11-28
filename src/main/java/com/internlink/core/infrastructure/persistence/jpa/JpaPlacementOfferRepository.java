@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,6 +15,7 @@ import java.util.UUID;
 @Repository
 public interface JpaPlacementOfferRepository extends JpaRepository<PlacementOffer, UUID> {
     Optional<PlacementOffer> findByApplicationId(UUID applicationId);
+    List<PlacementOffer> findByApplicationIdIn(Collection<UUID> applicationIds);
     List<PlacementOffer> findByStatus(OfferStatus status);
 
     @Query("SELECT COUNT(o) FROM PlacementOffer o WHERE o.application.job.id = :jobId "

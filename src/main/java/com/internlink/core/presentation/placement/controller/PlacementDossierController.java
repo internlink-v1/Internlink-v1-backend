@@ -2,6 +2,7 @@ package com.internlink.core.presentation.placement.controller;
 
 import com.internlink.core.application.placement.dossier.PlacementDossierReviewService;
 import com.internlink.core.presentation.placement.dto.request.DossierReviewRequest;
+import com.internlink.core.presentation.placement.dto.request.SealedEnvelopeRequest;
 import com.internlink.core.presentation.placement.dto.response.StudentDossierResponse;
 import com.internlink.core.shared.api.ApiResponse;
 import jakarta.validation.Valid;
@@ -31,5 +32,13 @@ public class PlacementDossierController {
                                                       @Valid @RequestBody DossierReviewRequest request) {
         return ApiResponse.success("Đã cập nhật kết quả duyệt hồ sơ",
             service.review(placementId, documentId, request.decision(), request.note()));
+    }
+
+    @PatchMapping("/sealed-envelope")
+    @PreAuthorize("hasRole('LECTURER')")
+    public ApiResponse<StudentDossierResponse> updateEnvelope(@PathVariable UUID placementId,
+                                                               @Valid @RequestBody SealedEnvelopeRequest request) {
+        return ApiResponse.success("Đã cập nhật tình trạng phong bì M02/M03",
+            service.updateEnvelope(placementId, request.status(), request.note()));
     }
 }

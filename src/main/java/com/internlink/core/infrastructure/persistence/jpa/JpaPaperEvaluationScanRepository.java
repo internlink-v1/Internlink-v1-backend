@@ -8,6 +8,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface JpaPaperEvaluationScanRepository extends JpaRepository<PaperEvaluationScan, UUID> {
+    boolean existsByPlacementIdAndDocumentIdAndConfirmedAtIsNotNull(UUID placementId, UUID documentId);
+    boolean existsByPlacementIdAndDocumentId(UUID placementId, UUID documentId);
     Optional<PaperEvaluationScan> findFirstByPlacementIdOrderByCreatedAtDesc(UUID placementId);
 
     List<PaperEvaluationScan> findByConfirmedAtIsNotNull();

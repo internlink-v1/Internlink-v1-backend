@@ -110,7 +110,8 @@ public class TermEvaluationSummaryBuilder {
 
             if (mentorScore == null) {
                 for (AssessmentComponentScore cs : componentScores) {
-                    if ("COMPANY_MENTOR".equals(cs.getSource()) || "OFFLINE".equalsIgnoreCase(cs.getSource()) || "M03".equalsIgnoreCase(cs.getComponentCode())) {
+                    if ("COMPANY_MENTOR".equals(cs.getSource()) || "OFFLINE".equalsIgnoreCase(cs.getSource())
+                        || "M03".equalsIgnoreCase(cs.getComponentCode()) || "COMPANY".equalsIgnoreCase(cs.getComponentCode())) {
                         mentorScore = cs.getScore();
                         break;
                     }
@@ -152,7 +153,7 @@ public class TermEvaluationSummaryBuilder {
 
             if (lecturerScore == null) {
                 for (AssessmentComponentScore cs : componentScores) {
-                    if ("LECTURER".equals(cs.getSource()) || "M04".equalsIgnoreCase(cs.getComponentCode())) {
+                    if ("LECTURER".equals(cs.getSource()) || "M04".equalsIgnoreCase(cs.getComponentCode()) || "LECTURER".equalsIgnoreCase(cs.getComponentCode())) {
                         lecturerScore = cs.getScore();
                         break;
                     }

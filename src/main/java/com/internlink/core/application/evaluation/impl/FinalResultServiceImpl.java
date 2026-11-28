@@ -110,11 +110,24 @@ public class FinalResultServiceImpl implements FinalResultService {
         Map<String, AssessmentComponentScore> verifiedScores = readinessValidator.requireReadyForFinalization(placement);
         Map<String, Object> componentBreakdown = new LinkedHashMap<>();
         BigDecimal total10 = BigDecimal.ZERO;
+        BigDecimal mentorScore = null;
+        BigDecimal lecturerScore = null;
         for (Map<String, Object> definition : placement.getAssessmentScheme().getComponents()) {
             String code = String.valueOf(definition.get("code"));
+            String assessorRole = definition.get("assessorRole") != null
+                ? String.valueOf(definition.get("assessorRole")) : "";
             AssessmentComponentScore component = verifiedScores.get(code);
             BigDecimal weight = AssessmentRules.number(definition.get("weight"));
             total10 = total10.add(component.getScore().multiply(weight));
+            if ("COMPANY_MENTOR".equalsIgnoreCase(assessorRole)
+                || "COMPANY".equalsIgnoreCase(code)
+                || "M03".equalsIgnoreCase(code)) {
+                mentorScore = component.getScore();
+            } else if ("LECTURER".equalsIgnoreCase(assessorRole)
+                || "LECTURER".equalsIgnoreCase(code)
+                || "M04".equalsIgnoreCase(code)) {
+                lecturerScore = component.getScore();
+            }
             Map<String, Object> detail = new LinkedHashMap<>();
             detail.put("score", component.getScore());
             detail.put("weight", weight);
@@ -142,8 +155,8 @@ public class FinalResultServiceImpl implements FinalResultService {
         breakdown.put("ctu_classification", ctuGrade.getClassification());
 
         FinalResult result = existing != null ? existing : FinalResult.builder().placement(placement).build();
-        result.setMentorScore(null);
-        result.setLecturerScore(null);
+        result.setMentorScore(mentorScore);
+        result.setLecturerScore(lecturerScore);
         result.setComplianceScore(null);
         result.setComponentBreakdown(breakdown);
         result.setFinalScore(total10);
@@ -268,54 +281,9 @@ public class FinalResultServiceImpl implements FinalResultService {
     @Override
     @Transactional
     public FinalResultResponse quickFinalizePlacement(UUID placementId, UUID facultyAdminId) {
-        InternshipPlacement placement = placementRepository.findById(placementId)
-            .orElseThrow(() -> new ResourceNotFoundException("InternshipPlacement", "id", placementId));
-        TermGuard.requireNotClosed(placement.getTerm());
-
-        User admin = userRepository.findById(facultyAdminId)
-            .orElseThrow(() -> new ResourceNotFoundException("User", "id", facultyAdminId));
-
-        ResourceAuthorization.require(ResourceAuthorization.canGrade(admin, placement));
-
-        FinalResult existing = finalResultRepository.findByPlacementId(placementId).orElse(null);
-        if (existing != null && existing.getPublishedAt() != null) {
-            throw new BadRequestException("Kết quả đã công bố chính thức, không thể thay đổi");
-        }
-
-        readinessValidator.requireDossierComplete(placement);
-
-        List<FacultyEvaluationSummaryResponse> list = getTermEvaluationSummary(placement.getTerm().getId(), facultyAdminId);
-        FacultyEvaluationSummaryResponse summary = list.stream()
-            .filter(s -> s.getPlacementId().equals(placementId))
-            .findFirst()
-            .orElseThrow(() -> new BadRequestException("Không tìm thấy thông tin đánh giá của sinh viên"));
-
-        if (summary.getFinalScore() == null) {
-            throw new BadRequestException("Chưa có điểm đánh giá từ Giảng viên hoặc Doanh nghiệp để tổng hợp");
-        }
-
-        CtuGradingHelper.CtuGrade ctuGrade = CtuGradingHelper.convertFromScale10(summary.getFinalScore());
-
-        FinalResult result = existing != null ? existing : FinalResult.builder().placement(placement).build();
-        result.setMentorScore(summary.getMentorScore());
-        result.setLecturerScore(summary.getLecturerScore());
-        result.setComplianceScore(summary.getComplianceScore());
-        result.setFinalScore(summary.getFinalScore());
-        result.setResultStatus(ctuGrade.getResultStatus());
-        result.setDecidedBy(admin);
-        result.setFinalizedAt(OffsetDateTime.now());
-
-        Map<String, Object> breakdown = new LinkedHashMap<>();
-        if (placement.getAssessmentScheme() != null) {
-            breakdown.put("assessment_scheme_id", placement.getAssessmentScheme().getId().toString());
-            breakdown.put("course_code", placement.getAssessmentScheme().getCourseCode());
-        }
-        breakdown.put("ctu_scale_4", ctuGrade.getScoreScale4());
-        breakdown.put("ctu_letter_grade", ctuGrade.getLetterGrade());
-        breakdown.put("ctu_classification", ctuGrade.getClassification());
-        result.setComponentBreakdown(breakdown);
-
-        FinalResult saved = finalResultRepository.save(result);
-        return finalResultMapper.toResponse(saved);
+        return calculateAndFinalizeResult(
+            facultyAdminId,
+            FinalResultRequest.builder().placementId(placementId).publishImmediately(false).build()
+        );
     }
 }

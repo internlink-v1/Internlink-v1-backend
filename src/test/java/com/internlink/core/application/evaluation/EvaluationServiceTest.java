@@ -158,7 +158,54 @@ class EvaluationServiceTest {
         assertThat(response.getFinalScore()).isEqualByComparingTo("7.6");
         assertThat(response.getScoreScale4()).isEqualByComparingTo("3.0");
         assertThat(response.getLetterGrade()).isEqualTo("B");
+        assertThat(response.getMentorScore()).isEqualByComparingTo("8.0");
+        assertThat(response.getLecturerScore()).isEqualByComparingTo("7.0");
         assertThat(placement.getStatus()).isEqualTo(PlacementStatus.COMPLETED);
+    }
+
+    @Test
+    void quickFinalizeComputesDraftWithoutExistingFinalResult() {
+        InternshipPlacement placement = placement();
+        AssessmentScheme scheme = AssessmentScheme.builder()
+                .term(placement.getTerm())
+                .components(List.of(
+                        Map.of("code", "COMPANY", "name", "Cơ quan", "weight", "0.50", "assessorRole", "COMPANY_MENTOR"),
+                        Map.of("code", "LECTURER", "name", "GVHD", "weight", "0.50", "assessorRole", "LECTURER")))
+                .requiredLogbookWeeks(0)
+                .requireMidtermReport(false)
+                .requireFinalReport(true)
+                .courseCode("CT458")
+                .revision(1)
+                .status("APPROVED")
+                .build();
+        scheme.setId(UUID.randomUUID());
+        placement.setAssessmentScheme(scheme);
+
+        Document reportFile = Document.builder().status("ACTIVE").build();
+        InternshipReport report = InternshipReport.builder().placement(placement).reportType("FINAL").document(reportFile).status("APPROVED").build();
+        AssessmentComponentScore companyScore = AssessmentComponentScore.builder()
+                .placement(placement).componentCode("COMPANY").score(new BigDecimal("9.1"))
+                .status("VERIFIED").source("OFFLINE").criteriaScores(Map.of()).build();
+        AssessmentComponentScore lecturerScore = AssessmentComponentScore.builder()
+                .placement(placement).componentCode("LECTURER").score(new BigDecimal("9.0"))
+                .status("VERIFIED").source("ONLINE").criteriaScores(Map.of()).build();
+
+        User lecturer = placement.getLecturer();
+        when(placementRepository.findById(placement.getId())).thenReturn(Optional.of(placement));
+        when(userRepository.findById(lecturer.getId())).thenReturn(Optional.of(lecturer));
+        when(finalResultRepository.findByPlacementId(placement.getId())).thenReturn(Optional.empty());
+        when(studentProfileRepository.findById(placement.getStudent().getId())).thenReturn(Optional.empty());
+        when(logbookRepository.findByPlacementIdOrderByWeekNumberAsc(placement.getId())).thenReturn(List.of());
+        when(reportRepository.findByPlacementId(placement.getId())).thenReturn(List.of(report));
+        when(componentScoreRepository.findByPlacementId(placement.getId())).thenReturn(List.of(companyScore, lecturerScore));
+
+        var response = finalResultService.quickFinalizePlacement(placement.getId(), lecturer.getId());
+
+        assertThat(response.getFinalScore()).isEqualByComparingTo("9.1");
+        assertThat(response.getMentorScore()).isEqualByComparingTo("9.1");
+        assertThat(response.getLecturerScore()).isEqualByComparingTo("9.0");
+        assertThat(response.getIsPublished()).isFalse();
+        assertThat(response.getFinalizedAt()).isNotNull();
     }
 
     @Test
