@@ -99,7 +99,7 @@ Tất cả tài khoản seed dùng mật khẩu chung: **`Password@123`** — đ
 | Vai trò | Email | Dashboard |
 |---|---|---|
 | ADMIN | `admin.cict@ctu.edu.vn` | `/admin/dashboard` |
-| FACULTY_ADMIN | `qltt.cict@ctu.edu.vn` | `/faculty/dashboard` |
+| FACULTY_ADMIN | `qltt.cnpm@ctu.edu.vn` (Khoa CNPM; các Khoa khác: `qltt.cntt`, `qltt.httt`, `qltt.khmt`, `qltt.mmt`, `qltt.ttdpt` cùng đuôi `@ctu.edu.vn`) | `/faculty/dashboard` |
 | SCHOOL_OFFICE | `vanphong.cict@ctu.edu.vn` | `/school-office/dashboard` |
 | LECTURER | `gvhd.son@ctu.edu.vn` | `/lecturer/dashboard` |
 | STUDENT | `b2110940@student.ctu.edu.vn` | `/student/dashboard` |
@@ -130,7 +130,7 @@ Cùng mật khẩu chung ở trên. Gồm 60 SV, 8 GV, 12 DN đối tác (có t�
 | LECTURER | `gv.baotran@demo.internlink.vn` | GVHD của `b2398055` |
 | COMPANY_REP | `tuyendung.medimekong@demo.internlink.vn` | Doanh nghiệp MediMekong |
 | COMPANY_MENTOR | `mentor.mai19.medimekong@demo.internlink.vn` | Mentor của `b2398034` |
-| FACULTY_ADMIN | `khoa@demo.internlink.vn` | Ban quản lý Khoa |
+| FACULTY_ADMIN | `khoa.cnpm@demo.internlink.vn` | Ban quản lý Khoa CNPM |
 | SCHOOL_OFFICE | `vanphongtruong@demo.internlink.vn` | Văn phòng Trường |
 
 Danh sách đầy đủ (đuôi `@demo.internlink.vn`, cùng mật khẩu chung):
