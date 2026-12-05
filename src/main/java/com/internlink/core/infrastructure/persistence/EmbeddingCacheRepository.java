@@ -53,7 +53,7 @@ public class EmbeddingCacheRepository {
     private List<Double> readVector(String raw) {
         try {
             return objectMapper.readValue(raw, new TypeReference<>() {});
-        } catch (Exception ex) {
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
             throw new IllegalStateException("Stored embedding is invalid", ex);
         }
     }

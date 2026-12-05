@@ -175,4 +175,25 @@ class JwtFilterTest {
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
         verify(filterChain).doFilter(request, response);
     }
+
+    /** L5: lỗi khi nạp user (đã bị xóa, hạ tầng lỗi) không chặn request và không để lại xác thực. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"deleted-user", "infra-failure"})
+    void userLoadingFailureLeavesRequestAnonymousAndContinuesChain(String scenario) throws Exception {
+        UUID userId = UUID.randomUUID();
+        RuntimeException failure = scenario.equals("deleted-user")
+                ? new com.internlink.core.shared.exception.ResourceNotFoundException("User", "id", userId)
+                : new IllegalStateException("db down");
+        when(cookieUtils.extractTokenFromCookie(request)).thenReturn(Optional.of("jwt"));
+        when(jwtUtil.validateToken("jwt")).thenReturn(true);
+        when(jwtUtil.getJtiFromToken("jwt")).thenReturn("jti");
+        when(tokenRevocationService.isRevoked("jti")).thenReturn(false);
+        when(jwtUtil.getUserIdFromToken("jwt")).thenReturn(userId);
+        when(userDetailService.loadUserById(userId)).thenThrow(failure);
+
+        jwtFilter.doFilter(request, response, filterChain);
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        verify(filterChain).doFilter(request, response);
+    }
 }

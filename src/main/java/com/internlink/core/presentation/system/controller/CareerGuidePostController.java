@@ -24,6 +24,7 @@ import java.util.UUID;
 public class CareerGuidePostController {
 
     private final CareerGuidePostService postService;
+    private final com.internlink.core.infrastructure.security.ClientIpResolver clientIps;
 
     /**
      * Lấy danh sách bài viết cẩm nang & sự kiện đã xuất bản (Công khai).
@@ -58,12 +59,8 @@ public class CareerGuidePostController {
         @RequestHeader(value = "X-Visitor-Id", required = false) String visitorId,
         jakarta.servlet.http.HttpServletRequest request
     ) {
-        String clientIp = request.getHeader("X-Forwarded-For");
-        if (clientIp == null || clientIp.isBlank()) {
-            clientIp = request.getRemoteAddr();
-        } else {
-            clientIp = clientIp.split(",")[0].trim();
-        }
+        // Không tin thẳng X-Forwarded-For (client tự giả được để thổi lượt xem); chỉ tin qua proxy cấu hình.
+        String clientIp = clientIps.resolve(request);
 
         String identityKey = (visitorId != null && !visitorId.isBlank())
             ? visitorId.trim() + "_" + clientIp

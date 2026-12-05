@@ -19,8 +19,10 @@ import java.util.UUID;
  * <p>Cách dùng trong Service:</p>
  * <pre>{@code
  *   securityGuard.requireSelf(currentUserId, targetOwnerUserId, "Offer");
- *   securityGuard.requireSelfOrAdmin(currentUserId, targetOwnerUserId);
  * }</pre>
+ *
+ * <p>L4: không có helper "chính chủ hoặc admin" chung — FACULTY_ADMIN chỉ quản lý khoa của mình,
+ * nên quyền admin phải kiểm tra theo phạm vi khoa ở từng service, không coi là admin toàn cục.</p>
  */
 @Component
 public class SecurityGuard {
@@ -57,37 +59,6 @@ public class SecurityGuard {
     }
 
     /**
-     * Yêu cầu người dùng hiện tại phải là chính chủ HOẶC có vai trò Admin/Faculty Admin.
-     *
-     * @param currentUserId ID người đang thao tác
-     * @param ownerUserId   ID chủ sở hữu thực thể
-     * @throws ForbiddenException nếu không phải chính chủ và không phải Admin
-     */
-    public void requireSelfOrAdmin(UUID currentUserId, UUID ownerUserId) {
-        CustomUserDetail user = currentUser();
-        boolean isAdmin = user.getRole() == UserRole.ADMIN
-            || user.getRole() == UserRole.FACULTY_ADMIN;
-        if (!currentUserId.equals(ownerUserId) && !isAdmin) {
-            throw new ForbiddenException("Bạn không có quyền truy cập tài nguyên này");
-        }
-    }
-
-    /**
-     * Kiểm tra người dùng có phải chính chủ HOẶC Admin (trả boolean, không throw).
-     * Dùng để quyết định có ẩn/hiện trường nhạy cảm (như URL file) trong response.
-     *
-     * @param currentUserId ID người đang thao tác
-     * @param ownerUserId   ID chủ sở hữu thực thể
-     * @return true nếu là chính chủ hoặc là Admin/Faculty Admin
-     */
-    public boolean isSelfOrAdmin(UUID currentUserId, UUID ownerUserId) {
-        CustomUserDetail user = currentUser();
-        boolean isAdmin = user.getRole() == UserRole.ADMIN
-            || user.getRole() == UserRole.FACULTY_ADMIN;
-        return currentUserId.equals(ownerUserId) || isAdmin;
-    }
-
-    /**
      * Yêu cầu người dùng hiện tại có vai trò trong danh sách cho phép.
      *
      * @param allowedRoles danh sách vai trò được phép
@@ -99,27 +70,5 @@ public class SecurityGuard {
             if (user.getRole() == role) return;
         }
         throw new ForbiddenException("Bạn không có quyền thực hiện thao tác này");
-    }
-
-    /**
-     * Kiểm tra người dùng hiện tại có quyền xem tài liệu dựa trên:
-     * - Là chủ sở hữu tài liệu (owner), HOẶC
-     * - Là Admin / Faculty Admin (có quyền xem mọi tài liệu).
-     *
-     * <p>Giảng viên phụ trách và mentor doanh nghiệp cần kiểm tra riêng tại lớp service
-     * vì phụ thuộc vào placement cụ thể.</p>
-     *
-     * @param currentUserId ID người đang thao tác
-     * @param ownerUserId   ID chủ sở hữu tài liệu
-     * @throws ForbiddenException nếu không có quyền
-     */
-    public void requireDocumentReadAccess(UUID currentUserId, UUID ownerUserId) {
-        CustomUserDetail user = currentUser();
-        boolean isAdmin = user.getRole() == UserRole.ADMIN
-            || user.getRole() == UserRole.FACULTY_ADMIN;
-        boolean isOwner = currentUserId.equals(ownerUserId);
-        if (!isOwner && !isAdmin) {
-            throw new ForbiddenException("Bạn không có quyền xem tài liệu này");
-        }
     }
 }

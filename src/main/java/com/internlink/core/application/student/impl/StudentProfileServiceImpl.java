@@ -109,17 +109,14 @@ public class StudentProfileServiceImpl implements StudentProfileService {
     private StudentProfileResponse mapToResponse(StudentProfile entity) {
         UUID cvDocId = null;
         String cvName = null;
-        try {
-            List<Document> cvs = documentRepository.findByContextTypeAndContextId(ContextType.PROFILE, entity.getUserId());
-            var latestCv = cvs.stream()
-                .filter(d -> d.getDocumentType() == DocumentType.CV && "ACTIVE".equals(d.getStatus()) && d.getDeletedAt() == null)
-                .max(Comparator.comparing(Document::getCreatedAt));
-            if (latestCv.isPresent()) {
-                cvDocId = latestCv.get().getId();
-                cvName = latestCv.get().getOriginalName();
-            }
-        } catch (Exception ignored) {
-            // Document lookup fallback
+        // L11: không nuốt lỗi DB (trước đây lỗi truy vấn bị coi như "chưa có CV").
+        List<Document> cvs = documentRepository.findByContextTypeAndContextId(ContextType.PROFILE, entity.getUserId());
+        var latestCv = cvs.stream()
+            .filter(d -> d.getDocumentType() == DocumentType.CV && "ACTIVE".equals(d.getStatus()) && d.getDeletedAt() == null)
+            .max(Comparator.comparing(Document::getCreatedAt, Comparator.nullsFirst(Comparator.naturalOrder())));
+        if (latestCv.isPresent()) {
+            cvDocId = latestCv.get().getId();
+            cvName = latestCv.get().getOriginalName();
         }
 
         return StudentProfileResponse.builder()

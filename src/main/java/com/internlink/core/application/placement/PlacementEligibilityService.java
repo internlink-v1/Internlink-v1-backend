@@ -5,7 +5,6 @@ import com.internlink.core.domain.organization.StudentRoster;
 import com.internlink.core.infrastructure.persistence.jpa.JpaInternshipPlacementRepository;
 import com.internlink.core.infrastructure.persistence.jpa.JpaPlacementOfferRepository;
 import com.internlink.core.infrastructure.persistence.jpa.JpaStudentRosterRepository;
-import com.internlink.core.shared.enums.OfferStatus;
 import com.internlink.core.shared.enums.PlacementStatus;
 import com.internlink.core.shared.enums.UserRole;
 import com.internlink.core.shared.exception.BadRequestException;
@@ -62,13 +61,10 @@ public class PlacementEligibilityService {
         if (studentId == null || termId == null) {
             return;
         }
-        boolean hasAcceptedOffer = offerRepository.findAll().stream()
-                .filter(o -> o.getStatus() == OfferStatus.ACCEPTED)
-                .filter(o -> o.getApplication() != null && o.getApplication().getStudent().getId().equals(studentId))
-                .filter(o -> o.getApplication().getJob() != null 
-                          && o.getApplication().getJob().getTerm() != null 
-                          && o.getApplication().getJob().getTerm().getId().equals(termId))
-                .anyMatch(o -> excludeOfferId == null || !o.getId().equals(excludeOfferId));
+        // UUID 0 không trùng offer nào: tránh tham số NULL kiểu UUID trong JPQL.
+        UUID exclude = excludeOfferId != null ? excludeOfferId : new UUID(0, 0);
+        boolean hasAcceptedOffer =
+                offerRepository.existsOtherAcceptedOfferByStudentAndTerm(studentId, termId, exclude);
 
         if (hasAcceptedOffer) {
             throw new BadRequestException("Sinh viên đã chấp nhận một đề nghị thực tập khác trong kỳ này");

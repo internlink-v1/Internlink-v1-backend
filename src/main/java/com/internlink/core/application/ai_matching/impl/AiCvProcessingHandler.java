@@ -29,6 +29,7 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.*;
+import java.util.function.Consumer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
@@ -45,32 +46,60 @@ public class AiCvProcessingHandler {
     private final AiServiceClient aiServiceClient;
     private final AiMatchingMapper mapper;
     private final SecurityGuard securityGuard;
+    private final AiTransactions tx;
 
     public record CvProcessingResult(AiRun run, List<StudentSkillResponse> skills) {}
 
+    /**
+     * Ba bước, không giữ kết nối DB khi chờ AI (M5): (1) kiểm tra quyền/tài liệu trong tx đọc ngắn,
+     * (2) gọi AI ngoài transaction, (3) ghi ai_runs + student_skills trong một tx ghi ngắn.
+     */
     public CvProcessingResult processCvSkills(UUID studentId, UUID documentId, String cvText,
                                              Map<String, Object> context) {
-        User student = userRepository.findById(studentId)
-            .orElseThrow(() -> new ResourceNotFoundException("User", "id", studentId));
-        if (cvText == null || cvText.isBlank() || cvText.length() > 100000) {
-            throw new BadRequestException("Nội dung CV phải có từ 1 đến 100.000 ký tự");
-        }
-        Document cvDocument = null;
-        if (documentId != null) {
-            cvDocument = documentRepository.findById(documentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Document", "id", documentId));
-            if (!cvDocument.getOwner().getId().equals(studentId)
-                || cvDocument.getDocumentType() != DocumentType.CV) {
-                throw new ForbiddenException("Tài liệu nguồn phải là CV thuộc sở hữu của sinh viên");
-            }
-        }
+        return process(studentId, documentId, cvText, context, run -> {});
+    }
 
-        // 1. Gọi sang AI Microservice để trích xuất kỹ năng
+    private CvProcessingResult process(UUID studentId, UUID documentId, String cvText,
+                                       Map<String, Object> context, Consumer<AiRun> afterRunSaved) {
+        String documentName = tx.read(() -> {
+            loadStudent(studentId);
+            if (cvText == null || cvText.isBlank() || cvText.length() > 100000) {
+                throw new BadRequestException("Nội dung CV phải có từ 1 đến 100.000 ký tự");
+            }
+            Document document = loadOwnedCv(studentId, documentId);
+            return document == null ? null : document.getOriginalName();
+        });
+
+        // 1. Gọi sang AI Microservice để trích xuất kỹ năng (ngoài transaction)
         OffsetDateTime startedAt = OffsetDateTime.now();
         boolean allowCloud = Boolean.TRUE.equals(context.get("allow_cloud"));
         Map<String, Object> aiResult = context.containsKey("document_base64")
-            ? aiServiceClient.extractDocument(cvDocument.getOriginalName(), (String) context.get("document_base64"), allowCloud)
+            ? aiServiceClient.extractDocument(documentName, (String) context.get("document_base64"), allowCloud)
             : allowCloud ? aiServiceClient.extractSkills(cvText, true) : aiServiceClient.extractSkills(cvText);
+
+        return tx.write(() -> persist(studentId, loadStudent(studentId), loadOwnedCv(studentId, documentId),
+            cvText, context, aiResult, startedAt, afterRunSaved));
+    }
+
+    private User loadStudent(UUID studentId) {
+        return userRepository.findById(studentId)
+            .orElseThrow(() -> new ResourceNotFoundException("User", "id", studentId));
+    }
+
+    private Document loadOwnedCv(UUID studentId, UUID documentId) {
+        if (documentId == null) return null;
+        Document cvDocument = documentRepository.findById(documentId)
+            .orElseThrow(() -> new ResourceNotFoundException("Document", "id", documentId));
+        if (!cvDocument.getOwner().getId().equals(studentId)
+            || cvDocument.getDocumentType() != DocumentType.CV) {
+            throw new ForbiddenException("Tài liệu nguồn phải là CV thuộc sở hữu của sinh viên");
+        }
+        return cvDocument;
+    }
+
+    private CvProcessingResult persist(UUID studentId, User student, Document cvDocument, String cvText,
+                                       Map<String, Object> context, Map<String, Object> aiResult,
+                                       OffsetDateTime startedAt, Consumer<AiRun> afterRunSaved) {
         boolean failed = Set.of("FAILED", "EMPTY_RESPONSE").contains(aiResult.getOrDefault("status", ""));
         Map<String, Object> snapshot = new HashMap<>(context);
         snapshot.remove("document_base64");
@@ -93,6 +122,7 @@ public class AiCvProcessingHandler {
             .completedAt(OffsetDateTime.now())
             .build();
         aiRunRepository.save(run);
+        afterRunSaved.accept(run);
         if (failed) return new CvProcessingResult(run, List.of());
 
         // 3. Phân tích kết quả và lưu vào student_skills
@@ -154,22 +184,34 @@ public class AiCvProcessingHandler {
 
     public UUID reprocessFailedCvRun(UUID runId, String cvText) {
         securityGuard.requireRole(UserRole.ADMIN);
+        UUID[] source = tx.write(() -> {
+            AiRun original = lockRetryable(runId);
+            return new UUID[] {original.getStudent().getId(),
+                original.getSourceDocument() != null ? original.getSourceDocument().getId() : null};
+        });
+        // Kiểm tra lại và đánh dấu lượt gốc trong CÙNG tx ghi lượt mới: hai admin bấm "xử lý lại"
+        // cùng lúc thì người sau bị từ chối và lượt mới của họ không được lưu.
+        CvProcessingResult result = process(source[0], source[1], cvText,
+            Map.of("retry_of", runId.toString()), run -> {
+                AiRun original = lockRetryable(runId);
+                Map<String, Object> snapshot = new HashMap<>(original.getInputSnapshot());
+                snapshot.put("retry_run_id", String.valueOf(run.getId()));
+                original.setInputSnapshot(snapshot);
+                aiRunRepository.save(original);
+            });
+        return result.run().getId();
+    }
+
+    private AiRun lockRetryable(UUID runId) {
         AiRun original = aiRunRepository.findForRetryById(runId)
             .orElseThrow(() -> new ResourceNotFoundException("AiRun", "id", runId));
         if (original.getRunType() != AiRunType.CV_EXTRACTION
                 || original.getStatus() != AiRunStatus.FAILED || original.getStudent() == null) {
             throw new BadRequestException("Chỉ có thể xử lý lại lượt trích xuất CV bị lỗi có sinh viên nguồn");
         }
-        Map<String, Object> snapshot = new HashMap<>(original.getInputSnapshot());
-        if (snapshot.containsKey("retry_run_id")) {
+        if (original.getInputSnapshot() != null && original.getInputSnapshot().containsKey("retry_run_id")) {
             throw new BadRequestException("Lượt này đã được xử lý lại. Hãy xem lượt xử lý mới nhất");
         }
-        CvProcessingResult result = processCvSkills(original.getStudent().getId(),
-            original.getSourceDocument() != null ? original.getSourceDocument().getId() : null,
-            cvText, Map.of("retry_of", runId.toString()));
-        snapshot.put("retry_run_id", result.run().getId().toString());
-        original.setInputSnapshot(snapshot);
-        aiRunRepository.save(original);
-        return result.run().getId();
+        return original;
     }
 }

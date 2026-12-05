@@ -12,7 +12,6 @@ public interface JpaStudentFoundApplicationRepository extends JpaRepository<Stud
     List<StudentFoundApplication> findByTermIdAndStudentDepartmentId(UUID termId, UUID departmentId);
     List<StudentFoundApplication> findByTermIdAndStatusAndStudentDepartmentId(UUID termId, String status, UUID departmentId);
     List<StudentFoundApplication> findByStudentId(UUID studentId);
-    Optional<StudentFoundApplication> findByTermIdAndStudentId(UUID termId, UUID studentId);
     Optional<StudentFoundApplication> findByTermIdAndStudentIdAndSupersededAtIsNull(UUID termId, UUID studentId);
     Optional<StudentFoundApplication> findFirstByTermIdAndStudentIdAndSupersededAtIsNotNullOrderBySupersededAtDesc(UUID termId, UUID studentId);
     Optional<StudentFoundApplication> findByAgreementId(UUID agreementId);

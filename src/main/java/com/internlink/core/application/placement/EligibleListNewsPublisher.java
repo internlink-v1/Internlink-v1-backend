@@ -1,5 +1,6 @@
 package com.internlink.core.application.placement;
 
+import com.internlink.core.shared.time.AppTime;
 import com.internlink.core.application.system.impl.PostSlugNormalizer;
 import com.internlink.core.application.system.upload.MediaAssetService;
 import com.internlink.core.domain.auth.User;
@@ -22,7 +23,7 @@ import java.util.*;
 @Component
 @RequiredArgsConstructor
 public class EligibleListNewsPublisher {
-    private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final ZoneId VN = AppTime.ZONE;
     private static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
     static final String DEFAULT_COVER = "/images/news-term-plan-cover.jpg";
 

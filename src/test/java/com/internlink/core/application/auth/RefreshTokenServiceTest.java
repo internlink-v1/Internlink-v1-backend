@@ -59,6 +59,7 @@ class RefreshTokenServiceTest {
     private HttpServletResponse httpResponse;
 
     private RefreshTokenServiceImpl service;
+    private static final OffsetDateTime NOW = OffsetDateTime.now();
 
     @BeforeEach
     void setUp() {
@@ -68,7 +69,9 @@ class RefreshTokenServiceTest {
                 cryptoUtils,
                 cookieUtils,
                 jwtUtil,
-                users
+                users,
+                new com.internlink.core.infrastructure.security.ClientIpResolver(""),
+                java.time.Clock.fixed(NOW.toInstant(), NOW.getOffset())
         );
     }
 
@@ -184,5 +187,75 @@ class RefreshTokenServiceTest {
         assertThat(family.getRevokedAt()).isNotNull();
         assertThat(family.getRevokeReason()).isEqualTo("REPLAY_DETECTED");
         verify(familyRepository).save(family);
+    }
+
+    /** M1: tạo token đã bị request khác (tab khác) xoay cách đây {@code secondsAgo} giây. */
+    private RefreshToken rotatedToken(AuthSessionFamily family, long secondsAgo) {
+        RefreshToken token = RefreshToken.builder()
+                .family(family)
+                .tokenHash("rotated-hash")
+                .issuedAt(NOW.minusMinutes(10))
+                .consumedAt(NOW.minusSeconds(secondsAgo))
+                .replacedById(UUID.randomUUID())
+                .expiresAt(NOW.plusDays(7))
+                .build();
+        when(cookieUtils.extractRefreshTokenFromCookie(httpRequest)).thenReturn(Optional.of("raw-rotated"));
+        when(cryptoUtils.hashToken("raw-rotated")).thenReturn("rotated-hash");
+        when(tokenRepository.findByTokenHashWithFamilyAndUser("rotated-hash")).thenReturn(Optional.of(token));
+        return token;
+    }
+
+    private AuthSessionFamily activeFamily() {
+        User user = User.builder().email("student@internlink.vn").fullName("SV").role(UserRole.STUDENT)
+                .isActive(true).mustChangePassword(false).build();
+        user.setId(UUID.randomUUID());
+        AuthSessionFamily family = AuthSessionFamily.builder().user(user).absoluteExpiresAt(NOW.plusDays(30)).build();
+        family.setId(UUID.randomUUID());
+        return family;
+    }
+
+    @Test
+    void concurrentRefreshWithinGraceOnlyIssuesAccessTokenAndKeepsSession() {
+        AuthSessionFamily family = activeFamily();
+        rotatedToken(family, 5);
+        when(jwtUtil.generateToken(any())).thenReturn("jwt-2");
+        when(jwtUtil.getExpirationMs()).thenReturn(900000L);
+        when(cookieUtils.createAccessTokenCookie(anyString(), anyLong()))
+                .thenReturn(ResponseCookie.from("access_token", "jwt-2").build());
+
+        AuthResponse response = service.rotateRefreshToken(httpRequest, httpResponse);
+
+        assertThat(response.getEmail()).isEqualTo("student@internlink.vn");
+        assertThat(family.getRevokedAt()).isNull();
+        verify(cookieUtils, never()).createRefreshTokenCookie(anyString(), anyLong());
+        verify(tokenRepository, never()).save(any());
+        verify(familyRepository, never()).save(any());
+    }
+
+    @Test
+    void reuseAfterGraceIsStillTreatedAsReplay() {
+        AuthSessionFamily family = activeFamily();
+        rotatedToken(family, 31);
+        when(cookieUtils.deleteAccessTokenCookie()).thenReturn(ResponseCookie.from("access_token", "").build());
+        when(cookieUtils.deleteRefreshTokenCookie()).thenReturn(ResponseCookie.from("refresh_token", "").build());
+
+        assertThatThrownBy(() -> service.rotateRefreshToken(httpRequest, httpResponse))
+                .isInstanceOf(UnauthorizedException.class)
+                .hasMessageContaining("Phát hiện bất thường");
+        assertThat(family.getRevokeReason()).isEqualTo("REPLAY_DETECTED");
+    }
+
+    @Test
+    void graceDoesNotRescueRevokedFamilyOrLockedAccount() {
+        AuthSessionFamily family = activeFamily();
+        family.getUser().setIsActive(false);
+        rotatedToken(family, 2);
+        when(cookieUtils.deleteAccessTokenCookie()).thenReturn(ResponseCookie.from("access_token", "").build());
+        when(cookieUtils.deleteRefreshTokenCookie()).thenReturn(ResponseCookie.from("refresh_token", "").build());
+
+        assertThatThrownBy(() -> service.rotateRefreshToken(httpRequest, httpResponse))
+                .isInstanceOf(UnauthorizedException.class)
+                .hasMessageContaining("không còn hiệu lực");
+        verify(jwtUtil, never()).generateToken(any());
     }
 }

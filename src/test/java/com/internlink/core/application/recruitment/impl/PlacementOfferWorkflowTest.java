@@ -159,7 +159,6 @@ class PlacementOfferWorkflowTest extends RecruitmentTestFixture {
                 .thenReturn(Optional.of(mock(StudentRoster.class)));
         when(placementRepository.findByTermIdAndStudentId(termId, student.getId()))
                 .thenReturn(List.of());
-        when(offerRepository.findAll()).thenReturn(List.of(offer, otherOffer));
         when(offerRepository.findOtherSentOffersByStudentAndTerm(student.getId(), termId, offer.getId()))
                 .thenReturn(List.of(otherOffer));
         when(applicationRepository.findOtherActiveApplicationsByStudentAndTerm(student.getId(), termId, application.getId()))

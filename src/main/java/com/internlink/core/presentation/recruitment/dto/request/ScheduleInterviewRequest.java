@@ -17,6 +17,7 @@ import java.time.OffsetDateTime;
 @AllArgsConstructor
 public class ScheduleInterviewRequest {
 
+    /** Bỏ qua: số vòng do máy chủ cấp (giữ trường để client cũ không lỗi). */
     private Integer roundNumber;
 
     @NotNull(message = "Hình thức phỏng vấn không được để trống")

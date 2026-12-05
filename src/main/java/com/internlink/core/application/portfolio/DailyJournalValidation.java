@@ -1,5 +1,6 @@
 package com.internlink.core.application.portfolio;
 
+import com.internlink.core.shared.time.AppTime;
 import com.internlink.core.domain.placement.DailyJournal;
 import com.internlink.core.domain.placement.InternshipPlacement;
 import com.internlink.core.shared.enums.PlacementStatus;
@@ -12,7 +13,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -43,7 +43,7 @@ public final class DailyJournalValidation {
     public static void checkDate(InternshipPlacement placement, LocalDate date) {
         if (date.isBefore(placement.getStartDate())
                 || date.isAfter(placement.getEndDate())
-                || date.isAfter(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")))) {
+                || date.isAfter(LocalDate.now(AppTime.ZONE))) {
             throw new BadRequestException("Ngày nhật ký phải thuộc kỳ thực tập và không ở tương lai");
         }
     }

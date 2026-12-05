@@ -154,7 +154,7 @@ public class CareerGuidePostServiceImpl implements CareerGuidePostService {
                         .slug(targetSlug)
                         .category(request.getCategory())
                         .summary(request.getSummary().trim())
-                        .content(request.getContent().trim())
+                        .content(CareerGuideHtml.sanitize(request.getContent().trim()))
                         .coverImageUrl(request.getCoverImageUrl())
                         .galleryImages(MediaGallery.normalize(request.getGalleryImages()))
                         .attachmentUrls(
@@ -209,7 +209,7 @@ public class CareerGuidePostServiceImpl implements CareerGuidePostService {
         }
 
         if (request.getContent() != null && !request.getContent().isBlank()) {
-            post.setContent(request.getContent().trim());
+            post.setContent(CareerGuideHtml.sanitize(request.getContent().trim()));
         }
 
         if (request.getCoverImageUrl() != null) {

@@ -157,9 +157,7 @@ public class JobApplicationServiceImpl implements JobApplicationService {
         ResourceAuthorization.require(ResourceAuthorization.isAdmin(actor)
             || ResourceAuthorization.representsCompany(actor, app.getJob().getCompany().getId()));
 
-        if (!isValidTransition(app.getStatus(), status)) {
-            throw new BadRequestException("Chuyển trạng thái hồ sơ không hợp lệ: " + app.getStatus() + " -> " + status);
-        }
+        ApplicationStatusPolicy.requireManualTransition(app.getStatus(), status);
 
         app.setStatus(status);
         JobApplication saved = applicationRepository.save(app);
@@ -178,11 +176,7 @@ public class JobApplicationServiceImpl implements JobApplicationService {
         ResourceAuthorization.require(ResourceAuthorization.isAdmin(actor)
             || ResourceAuthorization.representsCompany(actor, app.getJob().getCompany().getId()));
 
-        if (app.getStatus() == ApplicationStatus.OFFERED
-            || app.getStatus() == ApplicationStatus.REJECTED
-            || app.getStatus() == ApplicationStatus.WITHDRAWN) {
-            throw new BadRequestException("Không thể lên lịch phỏng vấn cho hồ sơ ở trạng thái " + app.getStatus());
-        }
+        ApplicationStatusPolicy.requireCanScheduleInterview(app.getStatus());
 
         if (request.getFormat() == InterviewFormat.ONLINE) {
             if (request.getMeetingUrl() == null || request.getMeetingUrl().isBlank()) {
@@ -194,10 +188,16 @@ public class JobApplicationServiceImpl implements JobApplicationService {
             }
         }
 
-        List<Map<String, Object>> rounds = new ArrayList<>(app.getInterviewRounds() != null ? app.getInterviewRounds() : List.of());
-        int roundNum = request.getRoundNumber() != null ? request.getRoundNumber() : rounds.size() + 1;
-
-        Map<String, Object> roundMap = new LinkedHashMap<>();
+        List<Map<String, Object>> rounds = copyRounds(app);
+        // Số vòng do máy chủ cấp. Còn vòng chưa có kết quả thì đây là dời lịch vòng đó, không mở vòng mới.
+        Map<String, Object> pending = ApplicationStatusPolicy.pendingRound(rounds);
+        Map<String, Object> roundMap = pending != null ? pending : new LinkedHashMap<>();
+        int roundNum = pending != null
+            ? Integer.parseInt(pending.get("roundNumber").toString())
+            : ApplicationStatusPolicy.nextRoundNumber(rounds);
+        if (pending != null) {
+            roundMap.put("rescheduledAt", OffsetDateTime.now().toString());
+        }
         roundMap.put("roundNumber", roundNum);
         roundMap.put("format", request.getFormat().name());
         roundMap.put("scheduledAt", request.getScheduledAt().toString());
@@ -208,9 +208,11 @@ public class JobApplicationServiceImpl implements JobApplicationService {
         roundMap.put("result", InterviewRoundResult.PENDING.name());
         roundMap.put("feedback", null);
         roundMap.put("scheduledBy", actor.getId().toString());
-        roundMap.put("createdAt", OffsetDateTime.now().toString());
+        roundMap.putIfAbsent("createdAt", OffsetDateTime.now().toString());
 
-        rounds.add(roundMap);
+        if (pending == null) {
+            rounds.add(roundMap);
+        }
         app.setInterviewRounds(rounds);
         app.setStatus(ApplicationStatus.INTERVIEWING);
 
@@ -238,22 +240,19 @@ public class JobApplicationServiceImpl implements JobApplicationService {
         ResourceAuthorization.require(ResourceAuthorization.isAdmin(actor)
             || ResourceAuthorization.representsCompany(actor, app.getJob().getCompany().getId()));
 
-        List<Map<String, Object>> rounds = new ArrayList<>(app.getInterviewRounds() != null ? app.getInterviewRounds() : List.of());
-        boolean found = false;
-        for (Map<String, Object> round : rounds) {
-            Object numObj = round.get("roundNumber");
-            if (numObj != null && Integer.parseInt(numObj.toString()) == roundNumber) {
-                round.put("result", request.getResult().name());
-                round.put("feedback", request.getFeedback());
-                round.put("recordedAt", OffsetDateTime.now().toString());
-                found = true;
-                break;
-            }
+        if (request.getResult() == InterviewRoundResult.PENDING) {
+            throw new BadRequestException("Kết quả phỏng vấn phải là ĐẠT hoặc KHÔNG ĐẠT");
         }
-
-        if (!found) {
-            throw new ResourceNotFoundException("InterviewRound", "roundNumber", roundNumber);
-        }
+        List<Map<String, Object>> rounds = copyRounds(app);
+        Map<String, Object> round = rounds.stream()
+            .filter(r -> r.get("roundNumber") != null && Integer.parseInt(r.get("roundNumber").toString()) == roundNumber)
+            .findFirst()
+            .orElseThrow(() -> new ResourceNotFoundException("InterviewRound", "roundNumber", roundNumber));
+        // Hồ sơ đã OFFERED/REJECTED/WITHDRAWN thì không ghi nữa (tránh FAILED đè lên hồ sơ đang có offer).
+        ApplicationStatusPolicy.requireCanRecordResult(app.getStatus(), round);
+        round.put("result", request.getResult().name());
+        round.put("feedback", request.getFeedback());
+        round.put("recordedAt", OffsetDateTime.now().toString());
 
         app.setInterviewRounds(rounds);
         if (request.getResult() == InterviewRoundResult.FAILED) {
@@ -306,14 +305,12 @@ public class JobApplicationServiceImpl implements JobApplicationService {
             .orElseThrow(() -> new ResourceNotFoundException("User", "id", actorId));
     }
 
-    private boolean isValidTransition(ApplicationStatus current, ApplicationStatus next) {
-        return switch (current) {
-            case SUBMITTED -> next == ApplicationStatus.REVIEWING || next == ApplicationStatus.REJECTED;
-            case REVIEWING -> next == ApplicationStatus.INTERVIEWING || next == ApplicationStatus.REJECTED;
-            case INTERVIEWING -> next == ApplicationStatus.REJECTED;
-            case OFFERED -> false;
-            case REJECTED, WITHDRAWN -> false;
-        };
+    private static List<Map<String, Object>> copyRounds(JobApplication app) {
+        List<Map<String, Object>> rounds = new ArrayList<>();
+        if (app.getInterviewRounds() != null) {
+            app.getInterviewRounds().forEach(r -> rounds.add(new LinkedHashMap<>(r)));
+        }
+        return rounds;
     }
 
 }

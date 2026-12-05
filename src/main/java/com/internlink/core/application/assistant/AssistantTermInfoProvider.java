@@ -1,5 +1,6 @@
 package com.internlink.core.application.assistant;
 
+import com.internlink.core.shared.time.AppTime;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.internlink.core.infrastructure.persistence.jdbc.AssistantTermInfoRepository;
@@ -22,7 +23,7 @@ import java.util.*;
 public class AssistantTermInfoProvider {
     static final long TTL_MILLIS = 60_000;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-    private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final ZoneId VN = AppTime.ZONE;
     private static final Map<String, String> STATUS = Map.of(
             "REGISTRATION_OPEN", "đang tìm nơi thực tập", "APPLICATION_OPEN", "đang nhận hồ sơ ứng tuyển",
             "ACTIVE", "đang diễn ra", "EVALUATING", "đang đánh giá", "CLOSED", "đã kết thúc");
@@ -94,7 +95,7 @@ public class AssistantTermInfoProvider {
         Map<String, Object> settings;
         try {
             settings = settingsJson == null ? Map.of() : json.readValue(settingsJson, new TypeReference<>() {});
-        } catch (Exception e) {
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
             return List.of();
         }
         List<String> rules = new ArrayList<>();

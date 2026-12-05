@@ -1,17 +1,20 @@
 package com.internlink.core.application.placement.dossier;
 
 import com.internlink.core.domain.auth.User;
+import com.internlink.core.domain.evaluation.AssessmentComponentScore;
 import com.internlink.core.domain.placement.AcceptanceFormStatus;
 import com.internlink.core.domain.placement.InternshipPlacement;
 import com.internlink.core.domain.placement.SealedEnvelopeStatus;
 import com.internlink.core.domain.placement.InternshipReport;
 import com.internlink.core.domain.placement.StudentFoundApplication;
 import com.internlink.core.domain.system.Document;
+import com.internlink.core.infrastructure.persistence.jpa.JpaAssessmentComponentScoreRepository;
 import com.internlink.core.infrastructure.persistence.jpa.JpaDocumentRepository;
 import com.internlink.core.infrastructure.persistence.jpa.JpaInternshipReportRepository;
 import com.internlink.core.infrastructure.persistence.jpa.JpaPaperEvaluationScanRepository;
 import com.internlink.core.infrastructure.persistence.jpa.JpaStudentFoundApplicationRepository;
 import com.internlink.core.shared.enums.ContextType;
+import com.internlink.core.shared.enums.UserRole;
 import com.internlink.core.shared.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -24,7 +27,8 @@ import java.util.Set;
 
 /**
  * Đọc tình trạng bộ hồ sơ nộp Khoa của một lần thực tập.
- * Mẫu 04, M01, M02, M03 theo kết quả GVHD duyệt từng file; M05 theo kết quả duyệt báo cáo cuối kỳ.
+ * Mẫu 04, M01 theo kết quả GVHD duyệt từng file; M02 theo phong bì bản chính; M03 theo bản scan điểm đã xác nhận
+ * (hoặc điểm mentor chấm trực tuyến đã xác minh); M05 theo kết quả duyệt báo cáo cuối kỳ.
  */
 @Component
 @RequiredArgsConstructor
@@ -37,6 +41,7 @@ public class DossierInspector {
     private final JpaInternshipReportRepository reportRepository;
     private final JpaStudentFoundApplicationRepository acceptanceFormRepository;
     private final JpaPaperEvaluationScanRepository paperScanRepository;
+    private final JpaAssessmentComponentScoreRepository componentScoreRepository;
 
     public DossierSnapshot inspect(InternshipPlacement placement) {
         if (placement == null) {
@@ -91,12 +96,28 @@ public class DossierInspector {
     }
 
     private DossierEntry scanEntry(InternshipPlacement placement, Document doc) {
+        Optional<AssessmentComponentScore> online = onlineMentorScore(placement);
+        if (online.isPresent()) {
+            // Mentor đã chấm phiếu M-TT-03 trực tuyến trên hệ thống: không còn bản giấy cần số hóa.
+            AssessmentComponentScore s = online.get();
+            return new DossierEntry(DossierItem.M03, DossierEntry.APPROVED, doc,
+                "Cơ quan đã chấm phiếu đánh giá trực tuyến trên hệ thống", nameOf(s.getSubmittedBy()),
+                s.getVerifiedAt(), false);
+        }
         if (doc == null) return documentEntry(DossierItem.M03, null);
         boolean verified = placement.getSealedEnvelopeStatus() == SealedEnvelopeStatus.RECEIVED
             && paperScanRepository.existsByPlacementIdAndDocumentIdAndConfirmedAtIsNotNull(placement.getId(), doc.getId())
             && DossierEntry.APPROVED.equals(doc.getReviewStatus());
         return new DossierEntry(DossierItem.M03, verified ? DossierEntry.APPROVED : DossierEntry.PENDING,
             doc, doc.getReviewNote(), nameOf(doc.getReviewedBy()), doc.getReviewedAt(), false);
+    }
+
+    /** Điểm cơ quan do chính mentor nộp ONLINE và đã xác minh (không phải GVHD nhập thay từ phiếu giấy). */
+    private Optional<AssessmentComponentScore> onlineMentorScore(InternshipPlacement placement) {
+        return componentScoreRepository.findByPlacementId(placement.getId()).stream()
+            .filter(s -> "ONLINE".equals(s.getSource()) && "VERIFIED".equals(s.getStatus()))
+            .filter(s -> s.getSubmittedBy() != null && s.getSubmittedBy().getRole() == UserRole.COMPANY_MENTOR)
+            .findFirst();
     }
 
     /** Văn phòng đã nhận bản giấy phiếu tiếp nhận thì Mẫu 04 coi như đạt, không cần GVHD duyệt lại. */

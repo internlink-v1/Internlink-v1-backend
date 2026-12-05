@@ -37,6 +37,7 @@ class CvJdAnalysisServiceTest {
     @Mock JpaJobPositionRepository jobs;
     @Mock JpaJobSkillRepository jobSkills;
     @Mock AiServiceClient client;
+    @Spy DirectAiTransactions tx = new DirectAiTransactions();
     @InjectMocks CvJdAnalysisService service;
 
     User student() {
@@ -102,7 +103,11 @@ class CvJdAnalysisServiceTest {
         when(jobSkills.findByIdJobId(job.getId())).thenReturn(List.of(
                 JobSkill.builder().skill(java).requirementType(RequirementType.MANDATORY).build(),
                 JobSkill.builder().skill(docker).requirementType(RequirementType.OPTIONAL).build()));
-        when(client.infer(eq(CvJdAnalysisService.ENDPOINT), any())).thenReturn(Map.of("status", "COMPLETED"));
+        // M5: lời gọi AI không được giữ transaction (kết nối DB) trong lúc chờ.
+        when(client.infer(eq(CvJdAnalysisService.ENDPOINT), any())).thenAnswer(call -> {
+            assertThat(tx.active()).as("gọi AI khi đang trong transaction").isFalse();
+            return Map.of("status", "COMPLETED");
+        });
 
         var result = service.analyze(new CvJdAnalysisRequest(job.getId(), document.getId(), true));
 

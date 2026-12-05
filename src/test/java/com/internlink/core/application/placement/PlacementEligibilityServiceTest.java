@@ -130,4 +130,24 @@ class PlacementEligibilityServiceTest {
         // Should not throw
         eligibilityService.requireActiveLecturer(lecturer, deptId);
     }
+
+    @Test
+    void requireNoAcceptedOffer_UsesTargetedQueryInsteadOfLoadingAllOffers() {
+        UUID offerId = UUID.randomUUID();
+        when(offerRepository.existsOtherAcceptedOfferByStudentAndTerm(studentId, termId, offerId)).thenReturn(true);
+
+        assertThatThrownBy(() -> eligibilityService.requireNoAcceptedOffer(studentId, termId, offerId))
+                .isInstanceOf(BadRequestException.class);
+        org.mockito.Mockito.verify(offerRepository, org.mockito.Mockito.never()).findAll();
+    }
+
+    @Test
+    void requireNoAcceptedOffer_NullExcludeUsesSentinelUuid() {
+        when(offerRepository.existsOtherAcceptedOfferByStudentAndTerm(studentId, termId, new UUID(0, 0))).thenReturn(false);
+
+        eligibilityService.requireNoAcceptedOffer(studentId, termId, null);
+
+        org.mockito.Mockito.verify(offerRepository)
+                .existsOtherAcceptedOfferByStudentAndTerm(studentId, termId, new UUID(0, 0));
+    }
 }

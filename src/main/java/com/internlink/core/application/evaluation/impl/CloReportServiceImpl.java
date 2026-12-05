@@ -181,13 +181,11 @@ public class CloReportServiceImpl implements CloReportService {
     }
 
     private JobPosition getJobPositionFromPlacement(InternshipPlacement placement) {
-        try {
-            if (placement.getAgreement() != null
-                && placement.getAgreement().getOffer() != null
-                && placement.getAgreement().getOffer().getApplication() != null) {
-                return placement.getAgreement().getOffer().getApplication().getJob();
-            }
-        } catch (Exception ignored) {
+        // L11: chỉ kiểm tra null; lỗi thật (DB, lazy-load) phải nổi lên thay vì bị nuốt thành "không có JD".
+        if (placement.getAgreement() != null
+            && placement.getAgreement().getOffer() != null
+            && placement.getAgreement().getOffer().getApplication() != null) {
+            return placement.getAgreement().getOffer().getApplication().getJob();
         }
         return null;
     }

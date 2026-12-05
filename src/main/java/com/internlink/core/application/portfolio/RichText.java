@@ -124,8 +124,8 @@ public final class RichText {
             } finally {
                 reader.dispose();
             }
-        } catch (Exception e) {
-            return false;
+        } catch (java.io.IOException | RuntimeException e) {
+            return false; // ảnh base64 hỏng/không đọc được → loại bỏ
         }
     }
 

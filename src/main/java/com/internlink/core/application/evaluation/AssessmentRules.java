@@ -66,7 +66,7 @@ public final class AssessmentRules {
 
     public static BigDecimal number(Object value) {
         try { return new BigDecimal(String.valueOf(value)); }
-        catch (Exception ex) { throw new BadRequestException("Trọng số hoặc điểm không hợp lệ"); }
+        catch (NumberFormatException ex) { throw new BadRequestException("Trọng số hoặc điểm không hợp lệ"); }
     }
 
     public static BigDecimal score10(BigDecimal score) {

@@ -49,6 +49,7 @@ class AiWorkspaceServiceTest {
     @Spy AiMatchingMapper mapper = new AiMatchingMapper();
     @Mock AiRunNotificationHelper aiRunNotificationHelper;
     @Mock com.internlink.core.application.organization.TermDepartmentScope termScope;
+    @Spy AiTransactions tx = new DirectAiTransactions();
     @InjectMocks AiWorkspaceService service;
 
     User actor(UserRole role) {

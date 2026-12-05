@@ -2,6 +2,8 @@ package com.internlink.core.presentation.placement.controller;
 
 import com.internlink.core.application.placement.LearningAgreementService;
 import com.internlink.core.infrastructure.security.CustomUserDetail;
+import com.internlink.core.presentation.placement.dto.request.AgreementReviewRequest;
+import com.internlink.core.presentation.placement.dto.request.AgreementUpdateRequest;
 import com.internlink.core.presentation.placement.dto.request.LearningAgreementRequest;
 import com.internlink.core.presentation.placement.dto.response.LearningAgreementResponse;
 import com.internlink.core.shared.api.ApiResponse;
@@ -86,13 +88,26 @@ public class LearningAgreementController {
         return ResponseEntity.ok(ApiResponse.success("Ký xác nhận Thỏa thuận học tập thành công", response));
     }
 
+    /** SV sửa nội dung khi thỏa thuận còn nháp hoặc được Khoa yêu cầu chỉnh sửa; các bên ký lại từ đầu. */
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ResponseEntity<ApiResponse<LearningAgreementResponse>> updateAgreement(
+        @PathVariable UUID id,
+        @Valid @RequestBody AgreementUpdateRequest request
+    ) {
+        LearningAgreementResponse response = agreementService.updateAgreement(id, request);
+        return ResponseEntity.ok(ApiResponse.success("Đã cập nhật Thỏa thuận học tập", response));
+    }
+
     @PatchMapping("/{id}/review")
     @PreAuthorize("hasRole('FACULTY_ADMIN')")
     public ResponseEntity<ApiResponse<LearningAgreementResponse>> reviewAgreement(
         @PathVariable UUID id,
-        @RequestParam AgreementStatus status
+        @Valid @RequestBody AgreementReviewRequest request
     ) {
-        LearningAgreementResponse response = agreementService.reviewAgreementByFaculty(id, status);
-        return ResponseEntity.ok(ApiResponse.success("Phê duyệt Thỏa thuận học tập thành công", response));
+        LearningAgreementResponse response = agreementService.reviewAgreementByFaculty(id, request.status(), request.reason());
+        String message = request.status() == AgreementStatus.CANCELLED
+            ? "Đã hủy Thỏa thuận học tập" : "Đã gửi yêu cầu chỉnh sửa Thỏa thuận học tập";
+        return ResponseEntity.ok(ApiResponse.success(message, response));
     }
 }

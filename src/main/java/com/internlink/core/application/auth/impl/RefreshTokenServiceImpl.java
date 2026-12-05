@@ -39,9 +39,17 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     private final CookieUtils cookieUtils;
     private final JwtUtil jwtUtil;
     private final com.internlink.core.infrastructure.persistence.jpa.JpaUserRepository users;
+    private final com.internlink.core.infrastructure.security.ClientIpResolver clientIps;
+    private final java.time.Clock clock;
 
     private static final long IDLE_TTL_DAYS = 7;
     private static final long ABSOLUTE_TTL_DAYS = 30;
+    /**
+     * M1: nhiều tab cùng refresh → request đến sau (đã chờ khóa dòng của request đầu) cầm token vừa bị
+     * xoay. Trong khoảng này không coi là replay: chỉ cấp access token mới, cookie refresh mới đã được
+     * request đầu ghi vào trình duyệt (cookie dùng chung giữa các tab).
+     */
+    static final Duration ROTATION_GRACE = Duration.ofSeconds(30);
 
     @Override
     @Transactional
@@ -101,9 +109,20 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
         RefreshToken currentToken = tokenOpt.get();
         AuthSessionFamily family = currentToken.getFamily();
         User user = family.getUser();
-        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime now = OffsetDateTime.now(clock);
 
-        // 1. Replay Detection: Token đã từng được dùng -> Bị tấn công phát lại
+        // 1a. Refresh đồng thời từ tab khác (M1): token vừa xoay trong khoảng ân hạn.
+        if (currentToken.isConsumed() && withinRotationGrace(currentToken, now)) {
+            if (family.isRevoked() || family.isExpired() || !accountStillValid(user, currentToken, now)) {
+                clearCookies(response);
+                throw new UnauthorizedException("Phiên làm việc đã hết hạn hoặc không còn hiệu lực");
+            }
+            log.debug("Refresh đồng thời trong khoảng ân hạn, family [{}]", family.getId());
+            issueAccessToken(user, response);
+            return toAuthResponse(user);
+        }
+
+        // 1b. Replay Detection: Token đã từng được dùng (quá khoảng ân hạn) -> Bị tấn công phát lại
         if (currentToken.isConsumed()) {
             family.setRevokedAt(now);
             family.setRevokeReason("REPLAY_DETECTED");
@@ -116,9 +135,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
 
         // 2. Kiểm tra tính hợp lệ của Token, Family và Trạng thái tài khoản
         if (currentToken.isExpired() || family.isRevoked() || family.isExpired()
-                || !Boolean.TRUE.equals(user.getIsActive())
-                || user.getLockedUntil() != null && user.getLockedUntil().isAfter(now)
-                || user.getPasswordChangedAt() != null && currentToken.getIssuedAt().isBefore(user.getPasswordChangedAt())) {
+                || !accountStillValid(user, currentToken, now)) {
             clearCookies(response);
             throw new UnauthorizedException("Phiên làm việc đã hết hạn hoặc không còn hiệu lực");
         }
@@ -141,15 +158,33 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
         tokenRepository.save(currentToken);
 
         // 4. Phát hành access token mới và cập nhật cookies
-        CustomUserDetail principal = CustomUserDetail.create(user);
-        String newAccessToken = jwtUtil.generateToken(principal);
-
-        com.internlink.core.infrastructure.security.AuthCookieWriter.add(response, HttpHeaders.SET_COOKIE,
-                cookieUtils.createAccessTokenCookie(newAccessToken, jwtUtil.getExpirationMs()).toString());
+        issueAccessToken(user, response);
         long maxAgeSeconds = Duration.between(now, newTokenExpiresAt).getSeconds();
         com.internlink.core.infrastructure.security.AuthCookieWriter.add(response, HttpHeaders.SET_COOKIE,
                 cookieUtils.createRefreshTokenCookie(newRawToken, maxAgeSeconds).toString());
 
+        return toAuthResponse(user);
+    }
+
+    private static boolean withinRotationGrace(RefreshToken token, OffsetDateTime now) {
+        return token.getReplacedById() != null
+                && !token.getConsumedAt().isBefore(now.minus(ROTATION_GRACE));
+    }
+
+    private static boolean accountStillValid(User user, RefreshToken token, OffsetDateTime now) {
+        return Boolean.TRUE.equals(user.getIsActive())
+                && (user.getLockedUntil() == null || !user.getLockedUntil().isAfter(now))
+                && (user.getPasswordChangedAt() == null || token.getIssuedAt() == null
+                        || !token.getIssuedAt().isBefore(user.getPasswordChangedAt()));
+    }
+
+    private void issueAccessToken(User user, HttpServletResponse response) {
+        String newAccessToken = jwtUtil.generateToken(CustomUserDetail.create(user));
+        com.internlink.core.infrastructure.security.AuthCookieWriter.add(response, HttpHeaders.SET_COOKIE,
+                cookieUtils.createAccessTokenCookie(newAccessToken, jwtUtil.getExpirationMs()).toString());
+    }
+
+    private static AuthResponse toAuthResponse(User user) {
         return AuthResponse.builder()
                 .userId(user.getId())
                 .email(user.getEmail())
@@ -174,7 +209,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
                     }
                 });
             } catch (Exception ex) {
-                log.debug("Lỗi khi thu hồi refresh session khi logout: {}", ex.getMessage());
+                log.warn("Lỗi khi thu hồi refresh session khi logout", ex);
             }
         });
         clearCookies(response);
@@ -197,7 +232,7 @@ public class RefreshTokenServiceImpl implements RefreshTokenService {
     }
 
     private String extractClientIp(HttpServletRequest request) {
-        if (request == null) return null;
-        return request.getRemoteAddr();
+        // L1: lấy IP thật của client sau reverse proxy tin cậy (cùng logic với rate limit/audit).
+        return clientIps.resolve(request);
     }
 }

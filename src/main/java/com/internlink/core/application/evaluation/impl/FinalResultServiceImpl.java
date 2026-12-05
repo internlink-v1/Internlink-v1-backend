@@ -4,6 +4,7 @@ import com.internlink.core.application.organization.TermDepartmentScope;
 import com.internlink.core.application.evaluation.AssessmentRules;
 import com.internlink.core.application.evaluation.CtuGradingHelper;
 import com.internlink.core.application.evaluation.FinalResultService;
+import com.internlink.core.application.placement.impl.PlacementTransitionValidator;
 import com.internlink.core.domain.auth.User;
 import com.internlink.core.domain.evaluation.AssessmentComponentScore;
 import com.internlink.core.domain.evaluation.FinalResult;
@@ -53,6 +54,16 @@ public class FinalResultServiceImpl implements FinalResultService {
     private final TermEvaluationSummaryBuilder summaryBuilder;
     private final FinalResultBatchPublisher batchPublisher;
     private final TermDepartmentScope termScope;
+    private final PlacementTransitionValidator transitionValidator;
+
+    /**
+     * Công bố kết quả (đạt hay không đạt) là kết thúc lần thực tập: placement sang COMPLETED,
+     * còn đạt/rớt đọc ở FinalResult.resultStatus. Đã kiểm hợp lệ bằng validateCompletionOnPublish trước đó.
+     */
+    private void completePlacement(InternshipPlacement placement) {
+        placement.setStatus(PlacementStatus.COMPLETED);
+        placementRepository.save(placement);
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -165,17 +176,15 @@ public class FinalResultServiceImpl implements FinalResultService {
         result.setFinalizedAt(OffsetDateTime.now());
 
         boolean publish = Boolean.TRUE.equals(request.getPublishImmediately());
+        result.setPublishedAt(publish ? OffsetDateTime.now() : null);
         if (publish) {
-            result.setPublishedAt(OffsetDateTime.now());
-            if (resolvedStatus == ResultStatus.PASSED) {
-                placement.setStatus(PlacementStatus.COMPLETED);
-                placementRepository.save(placement);
-            }
-        } else {
-            result.setPublishedAt(null);
+            transitionValidator.validateCompletionOnPublish(placement, result);
         }
 
         FinalResult saved = finalResultRepository.save(result);
+        if (publish) {
+            completePlacement(placement);
+        }
 
         if (publish) {
             notificationHelper.logAndNotifyFinalizePublished(decidedByUserId, saved, total10, resolvedStatus, ctuGrade);
@@ -213,14 +222,10 @@ public class FinalResultServiceImpl implements FinalResultService {
 
         result.setPublishedAt(OffsetDateTime.now());
         result.setDecidedBy(publisher);
-
-        if (result.getResultStatus() == ResultStatus.PASSED) {
-            InternshipPlacement placement = result.getPlacement();
-            placement.setStatus(PlacementStatus.COMPLETED);
-            placementRepository.save(placement);
-        }
+        transitionValidator.validateCompletionOnPublish(result.getPlacement(), result);
 
         FinalResult saved = finalResultRepository.save(result);
+        completePlacement(result.getPlacement());
         notificationHelper.logAndNotifyPublished(publishedByUserId, saved, placementId);
 
         log.info("Đã công bố chính thức kết quả thực tập cho placement {}", placementId);
@@ -258,10 +263,17 @@ public class FinalResultServiceImpl implements FinalResultService {
             try {
                 quickFinalizePlacement(p.getId(), facultyAdminId);
                 finalizedCount++;
-            } catch (Exception ex) {
+            } catch (BadRequestException | ResourceNotFoundException
+                     | com.internlink.core.shared.exception.ForbiddenException ex) {
                 skippedCount++;
                 String studentName = p.getStudent() != null ? p.getStudent().getFullName() : p.getId().toString();
                 messages.add("SV " + studentName + ": Chưa thể tổng hợp (" + ex.getMessage() + ")");
+            } catch (RuntimeException ex) {
+                // L11: lỗi hệ thống → log đủ stack, thông báo chung cho người dùng.
+                log.error("Lỗi khi tổng hợp kết quả placement {}", p.getId(), ex);
+                skippedCount++;
+                String studentName = p.getStudent() != null ? p.getStudent().getFullName() : p.getId().toString();
+                messages.add("SV " + studentName + ": Lỗi hệ thống khi tổng hợp kết quả");
             }
         }
 

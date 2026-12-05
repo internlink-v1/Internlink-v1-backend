@@ -184,7 +184,9 @@ public class ReportTemplateController {
             if (mimeType != null && !mimeType.isBlank()) {
                 mediaType = MediaType.parseMediaType(mimeType);
             }
-        } catch (Exception ignored) {}
+        } catch (org.springframework.http.InvalidMediaTypeException ignored) {
+            // mime lưu trong DB không hợp lệ -> tải về dạng octet-stream
+        }
 
         return ResponseEntity.ok()
             .contentType(mediaType)
@@ -200,7 +202,9 @@ public class ReportTemplateController {
             if (mimeType != null && !mimeType.isBlank()) {
                 mediaType = MediaType.parseMediaType(mimeType);
             }
-        } catch (Exception ignored) {}
+        } catch (org.springframework.http.InvalidMediaTypeException ignored) {
+            // mime lưu trong DB không hợp lệ -> tải về dạng octet-stream
+        }
 
         return ResponseEntity.ok()
             .contentType(mediaType)

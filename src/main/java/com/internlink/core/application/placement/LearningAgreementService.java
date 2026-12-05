@@ -1,5 +1,6 @@
 package com.internlink.core.application.placement;
 
+import com.internlink.core.presentation.placement.dto.request.AgreementUpdateRequest;
 import com.internlink.core.presentation.placement.dto.request.LearningAgreementRequest;
 import com.internlink.core.presentation.placement.dto.response.LearningAgreementResponse;
 import com.internlink.core.shared.enums.AgreementStatus;
@@ -16,5 +17,6 @@ public interface LearningAgreementService {
     List<LearningAgreementResponse> getAgreementsForOwnCompany();
     LearningAgreementResponse createAgreement(UUID studentId, LearningAgreementRequest request);
     LearningAgreementResponse signAgreement(UUID id, String signerRole, Map<String, Object> signatureData);
-    LearningAgreementResponse reviewAgreementByFaculty(UUID id, AgreementStatus status);
+    LearningAgreementResponse reviewAgreementByFaculty(UUID id, AgreementStatus status, String reason);
+    LearningAgreementResponse updateAgreement(UUID id, AgreementUpdateRequest request);
 }

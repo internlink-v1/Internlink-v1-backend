@@ -184,7 +184,7 @@ public class FacultyLecturerManagementServiceImpl implements FacultyLecturerMana
                 }
                 rosterRepository.linkUnassignedByLecturerEmail(user, email, departmentId);
             } catch (Exception ex) {
-                log.error("Lỗi khi import GVHD {}: {}", item.getEmail(), ex.getMessage());
+                log.error("Lỗi khi import GVHD {}", item.getEmail(), ex);
                 errors.add(item.getEmail() + ": " + ex.getMessage());
             }
         }

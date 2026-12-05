@@ -4,6 +4,8 @@ import com.internlink.core.application.auth.AdminUserManagementService;
 import com.internlink.core.presentation.auth.dto.request.AdminUserRequests.*;
 import com.internlink.core.presentation.auth.dto.response.*;
 import com.internlink.core.shared.api.ApiResponse;
+import com.internlink.core.shared.api.PageResponse;
+import com.internlink.core.shared.enums.UserRole;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.*;
@@ -18,8 +20,12 @@ import java.util.*;
 public class AdminUserController {
     private final AdminUserManagementService service;
     @GetMapping
-    public ResponseEntity<ApiResponse<List<UserSummaryDto>>> list() {
-        return ResponseEntity.ok(ApiResponse.success(service.list()));
+    public ResponseEntity<ApiResponse<PageResponse<UserSummaryDto>>> list(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) UserRole role) {
+        return ResponseEntity.ok(ApiResponse.success(service.list(page, size, search, role)));
     }
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<UserDetailDto>> getById(@PathVariable UUID id) {

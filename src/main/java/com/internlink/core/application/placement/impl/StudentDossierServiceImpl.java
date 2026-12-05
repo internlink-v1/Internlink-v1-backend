@@ -114,9 +114,12 @@ public class StudentDossierServiceImpl implements StudentDossierService {
         StoredFileInfo fileInfo;
         try {
             fileInfo = storage.store(file, subFolder);
-        } catch (Exception ex) {
-            log.error("Lỗi khi lưu tệp hồ sơ sinh viên: {}", ex.getMessage(), ex);
-            throw new BadRequestException("Không thể lưu trữ tệp tin: " + ex.getMessage());
+        } catch (BadRequestException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            // L11: không trả chi tiết lỗi hạ tầng (đường dẫn, endpoint storage) về cho người dùng.
+            log.error("Lỗi khi lưu tệp hồ sơ sinh viên", ex);
+            throw new BadRequestException("Không thể lưu trữ tệp tin, vui lòng thử lại sau");
         }
         deleteStoredFileOnRollback(storage, fileInfo);
 

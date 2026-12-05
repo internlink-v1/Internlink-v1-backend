@@ -1,5 +1,6 @@
 package com.internlink.core;
 
+import com.internlink.core.shared.time.AppTime;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
@@ -7,11 +8,14 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.TimeZone;
 
 @SpringBootApplication
 public class BackendCoreApplication {
     public static void main(String[] args) {
         loadEnvIfPresent();
+        // M12: JVM (và session JDBC của pgjdbc) chạy theo giờ Việt Nam, bất kể múi giờ máy chủ.
+        TimeZone.setDefault(TimeZone.getTimeZone(AppTime.ZONE));
         SpringApplication.run(BackendCoreApplication.class, args);
     }
 

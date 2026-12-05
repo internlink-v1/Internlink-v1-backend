@@ -14,6 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
+import com.internlink.core.application.ai_matching.impl.AiTransactions;
 import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.Map;
 import java.util.Optional;
@@ -30,6 +32,7 @@ class AdminAiServiceTest {
     @Mock AiMatchingService matchingService;
     @Mock SecurityGuard securityGuard;
     @Mock AuditLogService auditLogService;
+    @Spy AiTransactions tx = new com.internlink.core.application.ai_matching.impl.DirectAiTransactions();
     @InjectMocks AdminAiService service;
 
     @Test

@@ -1,5 +1,6 @@
 package com.internlink.core.application.system.upload;
 
+import com.internlink.core.shared.time.AppTime;
 import com.internlink.core.shared.enums.*;
 
 import java.time.*;
@@ -11,7 +12,7 @@ public final class StorageFolders {
     private StorageFolders() {}
 
     private static String month() {
-        return LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"))
+        return LocalDate.now(AppTime.ZONE)
                 .format(DateTimeFormatter.ofPattern("yyyy/MM"));
     }
 

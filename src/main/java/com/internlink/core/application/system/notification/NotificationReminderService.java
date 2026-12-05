@@ -1,5 +1,6 @@
 package com.internlink.core.application.system.notification;
 
+import com.internlink.core.shared.time.AppTime;
 import com.internlink.core.application.system.NotificationService;
 
 import lombok.RequiredArgsConstructor;
@@ -20,7 +21,7 @@ public class NotificationReminderService {
     private final NotificationService notifications;
     private final PlatformTransactionManager transactions;
     private static final DateTimeFormatter DISPLAY =
-            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
+            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(AppTime.ZONE);
 
     public int run(OffsetDateTime now) {
         int count = 0;

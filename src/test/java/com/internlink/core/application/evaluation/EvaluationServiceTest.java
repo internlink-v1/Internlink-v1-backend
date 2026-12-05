@@ -56,6 +56,7 @@ class EvaluationServiceTest {
 
     private RubricEvaluationServiceImpl rubricService;
     private FinalResultServiceImpl finalResultService;
+    private com.internlink.core.application.placement.impl.PlacementTransitionValidator transitionValidator;
 
     @BeforeEach
     void setUp() {
@@ -74,12 +75,14 @@ class EvaluationServiceTest {
         var termScope = new com.internlink.core.application.organization.TermDepartmentScope(
                 studentRosterRepository, placementRepository, org.mockito.Mockito.mock(com.internlink.core.infrastructure.persistence.jpa.JpaStudentFoundApplicationRepository.class));
         FinalResultBatchPublisher batchPublisher = new FinalResultBatchPublisher(
-                termRepository, userRepository, placementRepository, finalResultRepository, termScope);
+                termRepository, userRepository, finalResultRepository, termScope);
+        transitionValidator = new com.internlink.core.application.placement.impl.PlacementTransitionValidator(
+                finalResultRepository, org.mockito.Mockito.mock(com.internlink.core.application.placement.AcceptanceFormGate.class));
 
         finalResultService = new FinalResultServiceImpl(
                 finalResultRepository, placementRepository, userRepository, termRepository,
                 securityGuard, finalResultMapper, readinessValidator, finalResultNotificationHelper,
-                summaryBuilder, batchPublisher, termScope);
+                summaryBuilder, batchPublisher, termScope, transitionValidator);
 
         lenient().when(rubricRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(finalResultRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));

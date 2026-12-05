@@ -9,7 +9,10 @@ import com.internlink.core.shared.exception.*;
 import com.internlink.core.shared.enums.UserRole;
 import com.internlink.core.shared.security.SecurityGuard;
 import com.internlink.core.application.system.AuditLogService;
+import com.internlink.core.shared.api.PageResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -28,9 +31,22 @@ public class AdminUserManagementService {
     private final SecurityGuard guard;
     private final AuditLogService audit;
 
+    static final int MAX_PAGE_SIZE = 100;
+
+    /** L6: phân trang + lọc ở DB thay vì tải toàn bộ người dùng rồi lọc ở trình duyệt. */
     @Transactional(readOnly = true)
-    public List<UserSummaryDto> list() {
-        return users.findAll().stream().map(UserManagementMapper::summary).toList();
+    public PageResponse<UserSummaryDto> list(int page, int size, String search, UserRole role) {
+        var pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), MAX_PAGE_SIZE),
+                Sort.by(Sort.Direction.DESC, "createdAt").and(Sort.by("id")));
+        Collection<UserRole> roles = role == null ? EnumSet.allOf(UserRole.class) : EnumSet.of(role);
+        return PageResponse.from(users.searchForAdmin(roles, likePattern(search), pageable)
+                .map(UserManagementMapper::summary));
+    }
+
+    /** Chuỗi tìm kiếm → mẫu LIKE (escape '!'): ký tự % và _ người dùng gõ được hiểu theo nghĩa đen. */
+    static String likePattern(String search) {
+        String text = search == null ? "" : search.strip().toLowerCase(Locale.ROOT);
+        return "%" + text.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
     }
     @Transactional(readOnly = true)
     public UserDetailDto get(UUID id) { return UserManagementMapper.detail(find(id)); }

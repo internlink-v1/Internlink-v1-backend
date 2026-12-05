@@ -12,6 +12,7 @@ import com.internlink.core.presentation.exception_case.dto.response.InternshipCa
 import com.internlink.core.shared.enums.CaseStatus;
 import com.internlink.core.shared.enums.CaseType;
 import com.internlink.core.shared.enums.UserRole;
+import com.internlink.core.shared.exception.BadRequestException;
 import com.internlink.core.shared.exception.ResourceNotFoundException;
 import com.internlink.core.shared.security.DepartmentScope;
 import com.internlink.core.shared.security.ResourceAuthorization;
@@ -117,10 +118,18 @@ public class InternshipCaseServiceImpl implements InternshipCaseService {
         ResourceAuthorization.require(ResourceAuthorization.managesDepartment(
             resolver, DepartmentScope.idOf(c.getPlacement())));
 
+        if (c.getStatus() == CaseStatus.RESOLVED || c.getStatus() == CaseStatus.REJECTED) {
+            throw new BadRequestException("Case đã đóng (" + c.getStatus() + "), không thể đổi trạng thái");
+        }
+        if (status == null || status == CaseStatus.OPEN) {
+            throw new BadRequestException("Trạng thái xử lý không hợp lệ");
+        }
+
+        boolean closing = status == CaseStatus.RESOLVED || status == CaseStatus.REJECTED;
         c.setStatus(status);
         c.setResolution(resolution != null ? resolution : Map.of());
         c.setAssignedToUser(resolver);
-        c.setResolvedAt(OffsetDateTime.now());
+        c.setResolvedAt(closing ? OffsetDateTime.now() : null);
 
         return mapToResponse(caseRepository.save(c));
     }

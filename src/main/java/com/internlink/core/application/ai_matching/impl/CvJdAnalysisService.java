@@ -35,11 +35,24 @@ public class CvJdAnalysisService {
     private final JpaJobPositionRepository jobs;
     private final JpaJobSkillRepository jobSkills;
     private final AiServiceClient client;
+    private final AiTransactions tx;
 
-    @Transactional(readOnly = true)
+    private record Prepared(Map<String, Object> payload, UUID jobId, UUID documentId, String documentName) {}
+
+    // Không @Transactional (M5): kiểm tra quyền + đọc CV/JD trong tx ngắn, lời gọi AI ở ngoài tx.
     public Map<String, Object> analyze(CvJdAnalysisRequest request) {
         guard.requireRole(UserRole.STUDENT);
         if (!request.consent()) throw new BadRequestException("Cần đồng ý phân tích CV");
+        Prepared prepared = tx.read(() -> prepare(request));
+
+        Map<String, Object> result = new HashMap<>(client.infer(ENDPOINT, prepared.payload()));
+        result.put("jobId", prepared.jobId());
+        result.put("documentId", prepared.documentId());
+        result.put("documentName", prepared.documentName());
+        return result;
+    }
+
+    private Prepared prepare(CvJdAnalysisRequest request) {
         UUID actorId = guard.currentUser().getId();
         User actor = users.findById(actorId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", actorId));
@@ -55,12 +68,7 @@ public class CvJdAnalysisService {
         payload.put("content_base64", Base64.getEncoder().encodeToString(readBounded(download)));
         payload.put("job", jobPayload(job, jobSkills.findByIdJobId(job.getId())));
         payload.put("render_pages", true);
-
-        Map<String, Object> result = new HashMap<>(client.infer(ENDPOINT, payload));
-        result.put("jobId", job.getId());
-        result.put("documentId", document.getId());
-        result.put("documentName", download.getOriginalName());
-        return result;
+        return new Prepared(payload, job.getId(), document.getId(), download.getOriginalName());
     }
 
     private Document ownedCv(UUID documentId, User actor) {

@@ -34,7 +34,7 @@ import java.util.UUID;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
+@RequiredArgsConstructor(onConstructor_ = @org.springframework.beans.factory.annotation.Autowired)
 public class InternshipPlacementServiceImpl implements InternshipPlacementService {
 
     private final JpaInternshipPlacementRepository placementRepository;
@@ -51,8 +51,8 @@ public class InternshipPlacementServiceImpl implements InternshipPlacementServic
     private final AcceptanceFormGate acceptanceFormGate;
     private final com.internlink.core.application.organization.TermDepartmentScope termScope;
     private final JpaStudentFoundApplicationRepository acceptanceFormRepository;
+    private final com.internlink.core.application.evaluation.AssessmentSchemeService assessmentSchemes;
 
-    @org.springframework.beans.factory.annotation.Autowired
     public InternshipPlacementServiceImpl(
             JpaInternshipPlacementRepository placementRepository,
             JpaLearningAgreementRepository agreementRepository,
@@ -68,7 +68,7 @@ public class InternshipPlacementServiceImpl implements InternshipPlacementServic
             com.internlink.core.application.organization.TermDepartmentScope termScope) {
         this(placementRepository, agreementRepository, userRepository, termRepository, securityGuard,
             placementMapper, transitionValidator, notificationHelper, placementEligibility,
-            paginatedResponseMapper, acceptanceFormGate, termScope, null);
+            paginatedResponseMapper, acceptanceFormGate, termScope, null, null);
     }
 
     @Override
@@ -253,6 +253,9 @@ public class InternshipPlacementServiceImpl implements InternshipPlacementServic
             actor, DepartmentScope.idOf(placement)));
 
         PlacementStatus currentStatus = placement.getStatus();
+        if (newStatus == PlacementStatus.ACTIVE && assessmentSchemes != null) {
+            assessmentSchemes.autoBindIfMissing(placement);
+        }
         transitionValidator.validateTransition(placement, newStatus);
 
         placement.setStatus(newStatus);

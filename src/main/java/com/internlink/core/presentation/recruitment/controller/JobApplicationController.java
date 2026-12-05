@@ -1,5 +1,6 @@
 package com.internlink.core.presentation.recruitment.controller;
 
+import com.internlink.core.application.idempotency.IdempotencyService;
 import com.internlink.core.application.recruitment.JobApplicationService;
 import com.internlink.core.infrastructure.security.CustomUserDetail;
 import com.internlink.core.presentation.recruitment.dto.request.JobApplicationRequest;
@@ -26,7 +27,10 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class JobApplicationController {
 
+    static final String APPLY_SCOPE = "job-application:create";
+
     private final JobApplicationService applicationService;
+    private final IdempotencyService idempotency;
 
     @GetMapping("/my-applications")
     @PreAuthorize("hasRole('STUDENT')")
@@ -85,11 +89,28 @@ public class JobApplicationController {
     @PreAuthorize("hasRole('STUDENT')")
     public ResponseEntity<ApiResponse<JobApplicationResponse>> applyJob(
         @AuthenticationPrincipal CustomUserDetail userDetail,
+        @RequestHeader(name = IdempotencyService.HEADER, required = false) String idempotencyKey,
         @Valid @RequestBody JobApplicationRequest request
     ) {
-        JobApplicationResponse response = applicationService.applyJob(userDetail.getId(), request);
+        // Bấm đúp / mạng chập chờn / client retry với cùng Idempotency-Key → trả lại đơn đã tạo, không tạo mới.
+        JobApplicationResponse[] created = new JobApplicationResponse[1];
+        IdempotencyService.Outcome outcome = idempotency.execute(
+            userDetail.getId(), APPLY_SCOPE, idempotencyKey, fingerprint(request),
+            () -> {
+                created[0] = applicationService.applyJob(userDetail.getId(), request);
+                return created[0].getId();
+            });
+        JobApplicationResponse response = outcome.replayed()
+            ? applicationService.getApplicationById(outcome.resourceId())
+            : created[0];
         return ResponseEntity.status(HttpStatus.CREATED)
+            .header(IdempotencyService.REPLAYED_HEADER, String.valueOf(outcome.replayed()))
             .body(ApiResponse.success("Nộp hồ sơ ứng tuyển thành công", response));
+    }
+
+    private static String fingerprint(JobApplicationRequest request) {
+        return request.getJobId() + "|" + request.getSubmittedCvDocumentId() + "|"
+            + (request.getCoverLetter() == null ? "" : request.getCoverLetter());
     }
 
     @PatchMapping("/{id}/status")

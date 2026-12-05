@@ -10,6 +10,7 @@ import com.internlink.core.shared.exception.ForbiddenException;
 import com.internlink.core.shared.exception.ResourceNotFoundException;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +19,7 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class NotificationServiceImpl
@@ -129,27 +131,24 @@ public class NotificationServiceImpl
             String message,
             String actionUrl,
             boolean email) {
-        User recipient =
-                userRepository
-                        .findById(recipientId)
-                        .orElseThrow(
-                                () -> new ResourceNotFoundException("User", "id", recipientId));
-
+        // Thông báo là hiệu ứng phụ: không ném lỗi ra để khỏi hủy nghiệp vụ đang gọi (cùng transaction).
+        User recipient = recipientId == null ? null : userRepository.findById(recipientId).orElse(null);
+        if (recipient == null) {
+            log.warn("Bỏ qua thông báo {}: không tìm thấy người nhận {}", type, recipientId);
+            return null;
+        }
         if (!Boolean.TRUE.equals(recipient.getIsActive())) return null;
-        if (type == null
-                || !type.matches("[A-Z0-9_]{1,50}")
-                || title == null
-                || title.isBlank()
-                || title.length() > 255
-                || message == null
-                || message.length() > 50000)
-            throw new IllegalArgumentException("Nội dung thông báo không hợp lệ");
+        com.internlink.core.application.system.notification.NotificationContent content =
+                com.internlink.core.application.system.notification.NotificationContent.of(type, title, message);
+        if (!content.type().equals(type) || !content.title().equals(title) || !content.message().equals(message)) {
+            log.warn("Đã chuẩn hóa nội dung thông báo {} gửi {} cho vừa giới hạn", type, recipientId);
+        }
         Notification notification =
                 Notification.builder()
                         .recipient(recipient)
-                        .notificationType(type)
-                        .title(title)
-                        .message(message)
+                        .notificationType(content.type())
+                        .title(content.title())
+                        .message(content.message())
                         .actionUrl(
                                 com.internlink.core.application.system.notification
                                         .NotificationLinks.normalize(

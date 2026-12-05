@@ -1,5 +1,6 @@
 package com.internlink.core.application.meeting;
 
+import com.internlink.core.shared.time.AppTime;
 import com.internlink.core.application.system.NotificationService;
 import com.internlink.core.application.system.notification.EmailDispatchContext;
 import com.internlink.core.application.system.notification.EmailOutboxService;
@@ -12,7 +13,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.Objects;
@@ -23,7 +23,7 @@ import java.util.Objects;
 public class MeetingNotifier {
     public static final String STUDENT_PATH = "/student/meetings";
     private static final DateTimeFormatter DISPLAY =
-            DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM/yyyy").withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
+            DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM/yyyy").withZone(AppTime.ZONE);
 
     public enum Change {
         SCHEDULED("MEETING_SCHEDULED", "Lời mời họp", "mời bạn tham gia cuộc họp trực tuyến."),

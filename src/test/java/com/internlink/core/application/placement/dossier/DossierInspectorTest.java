@@ -1,6 +1,7 @@
 package com.internlink.core.application.placement.dossier;
 
 import com.internlink.core.domain.auth.User;
+import com.internlink.core.domain.evaluation.AssessmentComponentScore;
 import com.internlink.core.domain.placement.AcceptanceFormStatus;
 import com.internlink.core.domain.placement.InternshipPlacement;
 import com.internlink.core.domain.placement.SealedEnvelopeStatus;
@@ -12,6 +13,7 @@ import com.internlink.core.infrastructure.persistence.jpa.JpaInternshipReportRep
 import com.internlink.core.infrastructure.persistence.jpa.JpaStudentFoundApplicationRepository;
 import com.internlink.core.shared.enums.ContextType;
 import com.internlink.core.shared.enums.DocumentType;
+import com.internlink.core.shared.enums.UserRole;
 import com.internlink.core.shared.exception.BadRequestException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,13 +38,15 @@ class DossierInspectorTest {
     @Mock private JpaInternshipReportRepository reportRepository;
     @Mock private JpaStudentFoundApplicationRepository acceptanceFormRepository;
     @Mock private com.internlink.core.infrastructure.persistence.jpa.JpaPaperEvaluationScanRepository paperScanRepository;
+    @Mock private com.internlink.core.infrastructure.persistence.jpa.JpaAssessmentComponentScoreRepository componentScoreRepository;
 
     private DossierInspector inspector;
     private InternshipPlacement placement;
 
     @BeforeEach
     void setUp() {
-        inspector = new DossierInspector(documentRepository, reportRepository, acceptanceFormRepository, paperScanRepository);
+        inspector = new DossierInspector(documentRepository, reportRepository, acceptanceFormRepository, paperScanRepository,
+            componentScoreRepository);
         placement = InternshipPlacement.builder().build();
         placement.setId(UUID.randomUUID());
     }
@@ -105,6 +109,44 @@ class DossierInspectorTest {
         assertThatThrownBy(() -> inspector.requireComplete(placement))
             .isInstanceOf(BadRequestException.class)
             .hasMessageContaining("M03 chưa có bản scan điểm đã xác nhận");
+    }
+
+    private void companyScore(String source, String status, UserRole submitterRole) {
+        User submitter = User.builder().role(submitterRole).fullName("Người nộp").build();
+        submitter.setId(UUID.randomUUID());
+        AssessmentComponentScore score = AssessmentComponentScore.builder().placement(placement).componentCode("COMPANY")
+            .source(source).status(status).submittedBy(submitter).verifiedAt(OffsetDateTime.now()).build();
+        when(componentScoreRepository.findByPlacementId(placement.getId())).thenReturn(List.of(score));
+    }
+
+    @Test
+    void onlineMentorScoreSatisfiesM03WithoutPaperScan() {
+        OffsetDateTime now = OffsetDateTime.now();
+        placement.setSealedEnvelopeStatus(SealedEnvelopeStatus.RECEIVED);
+        docs(doc(DocumentType.ACCEPTANCE_LETTER, "APPROVED", now),
+            doc(DocumentType.AGREEMENT, "APPROVED", now),
+            doc(DocumentType.EXTERNAL_EVALUATION, "PENDING", now));
+        companyScore("ONLINE", "VERIFIED", UserRole.COMPANY_MENTOR);
+        finalReport("APPROVED");
+
+        DossierSnapshot snapshot = inspector.inspect(placement);
+
+        assertThat(snapshot.isComplete()).isTrue();
+        assertThat(snapshot.problems()).isEmpty();
+    }
+
+    @Test
+    void offlineScoreStillNeedsConfirmedScan() {
+        OffsetDateTime now = OffsetDateTime.now();
+        placement.setSealedEnvelopeStatus(SealedEnvelopeStatus.RECEIVED);
+        docs(doc(DocumentType.ACCEPTANCE_LETTER, "APPROVED", now),
+            doc(DocumentType.AGREEMENT, "APPROVED", now),
+            doc(DocumentType.EXTERNAL_EVALUATION, "PENDING", now));
+        companyScore("OFFLINE", "PENDING_VERIFICATION", UserRole.LECTURER);
+        finalReport("APPROVED");
+
+        assertThat(inspector.inspect(placement).problems())
+            .containsExactly("M03 chưa có bản scan điểm đã xác nhận");
     }
 
     @Test

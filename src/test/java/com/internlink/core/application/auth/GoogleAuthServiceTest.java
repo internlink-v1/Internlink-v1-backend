@@ -69,7 +69,8 @@ class GoogleAuthServiceTest {
                 jwtUtil,
                 cookieUtils,
                 passwordEncoder,
-                tokenVerifier
+                tokenVerifier,
+                new com.internlink.core.infrastructure.security.ClientIpResolver("")
         );
     }
 

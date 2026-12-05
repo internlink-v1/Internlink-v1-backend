@@ -165,7 +165,7 @@ public class AssessmentSchemeService {
                                                 "Sinh viên chưa có danh sách được xác nhận trong"
                                                         + " kỳ"));
         if (!roster.getProgram().getId().equals(scheme.getProgram().getId())
-                || !roster.getAcademicYear().equals(scheme.getCohortCode())
+                || !sameCohort(roster.getAcademicYear(), scheme.getCohortCode())
                 || !scheme.getCourseCode().equalsIgnoreCase(roster.getInternshipCourseCode()))
             throw new BadRequestException(
                     "Phương án không khớp ngành, khóa hoặc mã học phần của sinh viên");
@@ -239,5 +239,47 @@ public class AssessmentSchemeService {
                 s.getMidtermReportDueAt(),
                 s.getFinalReportDueAt(),
                 s.getStatus());
+    }
+
+    /**
+     * Placement chưa có phương án khi bắt đầu thực tập → tự gán phương án APPROVED duy nhất khớp
+     * kỳ, ngành, khóa và mã học phần của SV. Không khớp đúng một phương án thì để nguyên
+     * (bước kiểm tra chuyển trạng thái sẽ báo lỗi).
+     */
+    @Transactional
+    public void autoBindIfMissing(com.internlink.core.domain.placement.InternshipPlacement placement) {
+        if (placement.getAssessmentScheme() != null
+                || placement.getStatus() != PlacementStatus.PREPARING
+                || placement.getTerm() == null
+                || placement.getStudent() == null) return;
+        var roster = rosters.findByTermIdAndClaimedUserId(
+                placement.getTerm().getId(), placement.getStudent().getId()).orElse(null);
+        if (roster == null || roster.getProgram() == null) return;
+        long internshipDays = placement.getStartDate() == null || placement.getEndDate() == null
+                ? Long.MAX_VALUE
+                : ChronoUnit.DAYS.between(placement.getStartDate(), placement.getEndDate()) + 1;
+        var matches = schemes.findByTermId(placement.getTerm().getId()).stream()
+                .filter(sc -> "APPROVED".equals(sc.getStatus()))
+                .filter(sc -> sc.getProgram() != null
+                        && sc.getProgram().getId().equals(roster.getProgram().getId()))
+                .filter(sc -> sameCohort(roster.getAcademicYear(), sc.getCohortCode()))
+                .filter(sc -> sc.getCourseCode() != null
+                        && sc.getCourseCode().equalsIgnoreCase(roster.getInternshipCourseCode()))
+                .filter(sc -> internshipDays == Long.MAX_VALUE
+                        || sc.getRequiredLogbookWeeks() == null
+                        || sc.getRequiredLogbookWeeks() <= (internshipDays + 6) / 7)
+                .toList();
+        if (matches.size() != 1) return;
+        placement.setAssessmentScheme(matches.get(0));
+        placements.save(placement);
+    }
+
+    /** So khóa theo số hiệu: "Khóa 49", "K49", "k 49" đều là khóa 49. */
+    static boolean sameCohort(String rosterCohort, String schemeCohort) {
+        if (rosterCohort == null || schemeCohort == null) return false;
+        String a = rosterCohort.replaceAll("[^0-9]", "");
+        String b = schemeCohort.replaceAll("[^0-9]", "");
+        if (!a.isEmpty() && !b.isEmpty()) return a.equals(b);
+        return rosterCohort.trim().equalsIgnoreCase(schemeCohort.trim());
     }
 }

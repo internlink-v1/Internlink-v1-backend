@@ -304,6 +304,116 @@ class StudentFoundApplicationServiceTest {
             .hasMessageContaining("chưa mở");
     }
 
+    @Test
+    void rejectedSelfFoundFormIsReplacedBySystemOfferForm() {
+        var rejected = existingForm(AcceptanceFormStatus.REJECTED);
+        var agreement = approvedAgreementInTerm();
+        actAs(student);
+
+        var created = studentService.create(request(LocalDate.of(2026, 9, 7), LocalDate.of(2026, 10, 30), agreement.getId()));
+
+        assertThat(rejected.getSupersededAt()).isNotNull();
+        verify(applications).saveAndFlush(rejected);
+        assertThat(created.source()).isEqualTo(AcceptanceFormSource.SYSTEM_OFFER);
+        assertThat(created.replacesApplicationId()).isEqualTo(rejected.getId());
+        assertThat(created.status()).isEqualTo(AcceptanceFormStatus.DRAFT);
+    }
+
+    @Test
+    void rejectedSystemOfferFormIsReplacedBySelfFoundForm() {
+        var agreement = approvedAgreementInTerm();
+        var rejected = existingForm(AcceptanceFormStatus.REJECTED);
+        rejected.setSource(AcceptanceFormSource.SYSTEM_OFFER);
+        rejected.setAgreement(agreement);
+        actAs(student);
+
+        var created = studentService.create(request(LocalDate.of(2026, 9, 7), LocalDate.of(2026, 10, 30), null));
+
+        assertThat(rejected.isSuperseded()).isTrue();
+        assertThat(created.source()).isEqualTo(AcceptanceFormSource.SELF_FOUND);
+        assertThat(created.replacesApplicationId()).isEqualTo(rejected.getId());
+    }
+
+    @Test
+    void formStillInProgressMustBeEditedInsteadOfReplaced() {
+        for (String status : List.of(AcceptanceFormStatus.DRAFT, AcceptanceFormStatus.SUBMITTED,
+                AcceptanceFormStatus.REVISION_REQUIRED, AcceptanceFormStatus.APPROVED)) {
+            var current = existingForm(status);
+            actAs(student);
+            assertThatThrownBy(() -> studentService.create(request(LocalDate.of(2026, 9, 7), LocalDate.of(2026, 10, 30), null)))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("chỉnh sửa phiếu hiện có");
+            assertThat(current.isSuperseded()).isFalse();
+        }
+        verify(applications, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void replacementFormAllowedAfterPlacementWasTerminated() {
+        var old = existingForm(AcceptanceFormStatus.PUBLISHED);
+        old.setSupersededAt(java.time.OffsetDateTime.now().minusDays(1));
+        when(applications.findByTermIdAndStudentIdAndSupersededAtIsNull(term.getId(), student.getId())).thenReturn(Optional.empty());
+        when(applications.findFirstByTermIdAndStudentIdAndSupersededAtIsNotNullOrderBySupersededAtDesc(term.getId(), student.getId()))
+            .thenReturn(Optional.of(old));
+        when(placements.findByTermIdAndStudentId(term.getId(), student.getId()))
+            .thenReturn(List.of(placementWith(PlacementStatus.TERMINATED)));
+        actAs(student);
+
+        var created = studentService.create(request(LocalDate.of(2026, 9, 7), LocalDate.of(2026, 10, 30), null));
+
+        assertThat(created.replacesApplicationId()).isEqualTo(old.getId());
+        verify(applications, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void livePlacementBlocksNewForm() {
+        when(placements.findByTermIdAndStudentId(term.getId(), student.getId()))
+            .thenReturn(List.of(placementWith(PlacementStatus.TERMINATED), placementWith(PlacementStatus.ACTIVE)));
+        actAs(student);
+
+        assertThatThrownBy(() -> studentService.create(request(LocalDate.of(2026, 9, 7), LocalDate.of(2026, 10, 30), null)))
+            .isInstanceOf(BadRequestException.class)
+            .hasMessageContaining("đang có lần thực tập");
+    }
+
+    @Test
+    void supersededFormCannotBeEditedOrSubmitted() {
+        var old = existingForm(AcceptanceFormStatus.REJECTED);
+        old.setSupersededAt(java.time.OffsetDateTime.now());
+        when(applications.findById(old.getId())).thenReturn(Optional.of(old));
+        actAs(student);
+
+        assertThatThrownBy(() -> studentService.update(old.getId(), request(LocalDate.of(2026, 9, 7), LocalDate.of(2026, 10, 30), null)))
+            .isInstanceOf(BadRequestException.class).hasMessageContaining("đã được thay");
+        assertThatThrownBy(() -> studentService.submit(old.getId(), UUID.randomUUID()))
+            .isInstanceOf(BadRequestException.class).hasMessageContaining("đã được thay");
+    }
+
+    private StudentFoundApplication existingForm(String status) {
+        var form = StudentFoundApplication.builder().term(term).student(student).hostName("Đơn vị cũ")
+            .source(AcceptanceFormSource.SELF_FOUND).status(status).build();
+        form.setId(UUID.randomUUID());
+        when(applications.findByTermIdAndStudentIdAndSupersededAtIsNull(term.getId(), student.getId()))
+            .thenReturn(Optional.of(form));
+        return form;
+    }
+
+    private LearningAgreement approvedAgreementInTerm() {
+        var job = com.internlink.core.domain.recruitment.JobPosition.builder().term(term).build();
+        var application = com.internlink.core.domain.recruitment.JobApplication.builder().job(job).build();
+        var offer = com.internlink.core.domain.recruitment.PlacementOffer.builder().application(application).build();
+        var agreement = LearningAgreement.builder().student(student).offer(offer).status(AgreementStatus.APPROVED).build();
+        agreement.setId(UUID.randomUUID());
+        when(agreements.findById(agreement.getId())).thenReturn(Optional.of(agreement));
+        return agreement;
+    }
+
+    private InternshipPlacement placementWith(PlacementStatus status) {
+        var placement = InternshipPlacement.builder().student(student).term(term).status(status).build();
+        placement.setId(UUID.randomUUID());
+        return placement;
+    }
+
     private void publishPlanWithDeadline(java.time.OffsetDateTime dueAt, String policy) {
         term.setPlanPublishedAt(java.time.OffsetDateTime.now().minusDays(30));
         var due = TermMilestone.builder().term(term).kind(TermMilestone.ACCEPTANCE_FORM_DUE).label("Nộp phiếu")

@@ -31,7 +31,7 @@ public class EmailEventSignatureVerifier {
             return MessageDigest.isEqual(
                     expected.getBytes(StandardCharsets.US_ASCII),
                     provided.toLowerCase().getBytes(StandardCharsets.US_ASCII));
-        } catch (Exception ex) {
+        } catch (java.security.GeneralSecurityException ex) {
             return false;
         }
     }

@@ -53,13 +53,13 @@ public class PasswordResetServiceImpl implements PasswordResetService {
 
         if (userOpt.isEmpty()) {
             // Không ném lỗi ra ngoài để chống tấn công dò tìm tài khoản (account enumeration)
-            log.info("Yêu cầu quên mật khẩu cho email không tồn tại: [{}]", cleanEmail);
+            log.debug("Yêu cầu quên mật khẩu cho email không tồn tại: [{}]", com.internlink.core.shared.util.LogMasks.email(cleanEmail));
             return;
         }
 
         User user = userOpt.get();
         if (!Boolean.TRUE.equals(user.getIsActive())) {
-            log.warn("Yêu cầu quên mật khẩu từ tài khoản bị khóa: [{}]", cleanEmail);
+            log.warn("Yêu cầu quên mật khẩu từ tài khoản bị khóa: [{}]", com.internlink.core.shared.util.LogMasks.email(cleanEmail));
             return;
         }
 

@@ -113,7 +113,7 @@ public class DocumentUploadService {
         UUID lease = tx.execute(state -> tickets.claim(tickets.get(id, owner, true)));
         try {
             byte[] bytes = r2.verifiedStaging(ticket.key(), ticket.size(), ticket.mime());
-            if (!ticket.checksum().equals(R2StorageService.checksum(bytes)))
+            if (!java.util.Objects.equals(ticket.checksum(), R2StorageService.checksum(bytes)))
                 throw new BadRequestException("Checksum của tệp không khớp");
             validator.validate(ticket.name(), ticket.mime(), bytes);
             scanner.scan(bytes);

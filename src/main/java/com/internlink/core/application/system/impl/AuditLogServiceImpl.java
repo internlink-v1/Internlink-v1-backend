@@ -1,5 +1,6 @@
 package com.internlink.core.application.system.impl;
 
+import com.internlink.core.shared.time.AppTime;
 import com.internlink.core.application.system.AuditLogService;
 import com.internlink.core.domain.auth.User;
 import com.internlink.core.domain.system.AuditLog;
@@ -97,7 +98,7 @@ public class AuditLogServiceImpl implements AuditLogService {
     @Override
     @Transactional(readOnly = true)
     public LoginStatsResponse getLoginStats() {
-        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime now = OffsetDateTime.now(AppTime.ZONE);
         OffsetDateTime sevenDaysAgo = now.minusDays(7).withHour(0).withMinute(0).withSecond(0).withNano(0);
         LocalDate today = now.toLocalDate();
 
@@ -111,10 +112,10 @@ public class AuditLogServiceImpl implements AuditLogService {
         Map<String, Long> roleCounts = new HashMap<>();
 
         Map<LocalDate, List<AuditLog>> logsByDate = recentLogs.stream()
-            .collect(Collectors.groupingBy(log -> log.getCreatedAt().toLocalDate()));
+            .collect(Collectors.groupingBy(log -> AppTime.localDate(log.getCreatedAt())));
 
         for (AuditLog logItem : recentLogs) {
-            LocalDate logDate = logItem.getCreatedAt().toLocalDate();
+            LocalDate logDate = AppTime.localDate(logItem.getCreatedAt());
             boolean isSuccess = "SUCCESS".equalsIgnoreCase(logItem.getResult());
 
             if (logDate.equals(today)) {

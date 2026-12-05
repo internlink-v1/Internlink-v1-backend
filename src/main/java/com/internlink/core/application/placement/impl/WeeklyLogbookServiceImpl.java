@@ -1,5 +1,6 @@
 package com.internlink.core.application.placement.impl;
 
+import com.internlink.core.shared.time.AppTime;
 import com.internlink.core.application.placement.WeeklyLogbookService;
 import com.internlink.core.application.system.NotificationService;
 import com.internlink.core.domain.auth.User;
@@ -98,7 +99,7 @@ public class WeeklyLogbookServiceImpl implements WeeklyLogbookService {
         logbook.setSubmittedAt(OffsetDateTime.now());
         int graceDays = placement.getAssessmentScheme() != null
             ? placement.getAssessmentScheme().getWeeklyGraceDays() : 0;
-        logbook.setWasLate(logbook.getSubmittedAt().toLocalDate().isAfter(request.getPeriodEnd().plusDays(graceDays)));
+        logbook.setWasLate(AppTime.localDate(logbook.getSubmittedAt()).isAfter(request.getPeriodEnd().plusDays(graceDays)));
 
         WeeklyLogbook saved = logbookRepository.save(logbook);
 

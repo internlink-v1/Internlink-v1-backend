@@ -7,29 +7,27 @@ import com.internlink.core.domain.evaluation.FinalResult;
 import com.internlink.core.domain.organization.InternshipTerm;
 import com.internlink.core.domain.placement.InternshipPlacement;
 import com.internlink.core.infrastructure.persistence.jpa.JpaFinalResultRepository;
-import com.internlink.core.infrastructure.persistence.jpa.JpaInternshipPlacementRepository;
 import com.internlink.core.infrastructure.persistence.jpa.JpaInternshipTermRepository;
 import com.internlink.core.infrastructure.persistence.jpa.JpaUserRepository;
 import com.internlink.core.presentation.evaluation.dto.request.BatchPublishResultRequest;
 import com.internlink.core.presentation.evaluation.dto.response.BatchPublishResultResponse;
-import com.internlink.core.shared.enums.PlacementStatus;
-import com.internlink.core.shared.enums.ResultStatus;
+import com.internlink.core.shared.exception.BadRequestException;
+import com.internlink.core.shared.exception.ForbiddenException;
 import com.internlink.core.shared.exception.ResourceNotFoundException;
 import com.internlink.core.shared.security.ResourceAuthorization;
 import com.internlink.core.shared.security.TermGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-import java.time.OffsetDateTime;
 import java.util.*;
 
 @Component
 @RequiredArgsConstructor
+@lombok.extern.slf4j.Slf4j
 public class FinalResultBatchPublisher {
 
     private final JpaInternshipTermRepository termRepository;
     private final JpaUserRepository userRepository;
-    private final JpaInternshipPlacementRepository placementRepository;
     private final JpaFinalResultRepository finalResultRepository;
     private final TermDepartmentScope termScope;
 
@@ -63,28 +61,31 @@ public class FinalResultBatchPublisher {
                 try {
                     finalResultService.quickFinalizePlacement(p.getId(), facultyAdminId);
                     fr = finalResultRepository.findByPlacementId(p.getId()).orElse(null);
-                } catch (Exception ex) {
+                } catch (BadRequestException | ForbiddenException | ResourceNotFoundException ex) {
                     skippedCount++;
                     messages.add("SV " + p.getStudent().getFullName() + ": Chưa đủ điều kiện (" + ex.getMessage() + ")");
+                    continue;
+                } catch (RuntimeException ex) {
+                    // L11: lỗi hệ thống không phải lý do nghiệp vụ → log đủ stack, không lộ chi tiết kỹ thuật.
+                    log.error("Lỗi khi tổng hợp kết quả placement {}", p.getId(), ex);
+                    skippedCount++;
+                    messages.add("SV " + p.getStudent().getFullName() + ": Lỗi hệ thống khi tổng hợp kết quả");
                     continue;
                 }
             }
 
-            if (fr != null) {
-                if (fr.getPublishedAt() != null) {
-                    skippedCount++;
-                    continue;
-                }
-                fr.setPublishedAt(OffsetDateTime.now());
-                fr.setDecidedBy(admin);
-                if (fr.getResultStatus() == ResultStatus.PASSED) {
-                    p.setStatus(PlacementStatus.COMPLETED);
-                    placementRepository.save(p);
-                }
-                finalResultRepository.save(fr);
-                publishedCount++;
-            } else {
+            if (fr == null || fr.getPublishedAt() != null) {
                 skippedCount++;
+                continue;
+            }
+            // Đi qua đúng đường công bố từng SV: kiểm điều kiện, chuyển trạng thái placement hợp lệ,
+            // ghi audit và báo cho SV. Gọi trực tiếp (không qua proxy) nên lỗi của một SV không hủy cả lô.
+            try {
+                finalResultService.publishFinalResult(p.getId(), admin.getId());
+                publishedCount++;
+            } catch (BadRequestException | ForbiddenException ex) {
+                skippedCount++;
+                messages.add("SV " + p.getStudent().getFullName() + ": Không công bố được (" + ex.getMessage() + ")");
             }
         }
 

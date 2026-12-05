@@ -104,11 +104,13 @@ class AiMatchingServiceImplTest {
         mapper = new AiMatchingMapper();
         cvProcessingHandler = new AiCvProcessingHandler(
             userRepository, documentRepository, aiRunRepository,
-            taxonomyRepository, studentSkillRepository, aiServiceClient, mapper, securityGuard
+            taxonomyRepository, studentSkillRepository, aiServiceClient, mapper, securityGuard,
+            new DirectAiTransactions()
         );
         matchScoringHandler = new AiMatchScoringHandler(
             jobPositionRepository, jobSkillRepository, studentSkillRepository,
-            studentProfileRepository, aiServiceClient, embeddingPreparationService, mapper, recommendationCandidateService, recommendationEligibilityService);
+            studentProfileRepository, aiServiceClient, embeddingPreparationService, mapper, recommendationCandidateService, recommendationEligibilityService,
+            new DirectAiTransactions());
         service = new AiMatchingServiceImpl(
             taxonomyRepository, studentSkillRepository, userRepository,
             applicationRepository, placementRepository, studentProfileRepository,

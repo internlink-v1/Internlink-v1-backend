@@ -48,6 +48,8 @@ public class PlacementOfferServiceImpl implements PlacementOfferService {
     private final AuditLogService auditLogService;
     private final NotificationService notificationService;
     private final RedisJobSlotService redisJobSlotService;
+    private final OfferNotifier notifier;
+    private final OfferExpiryHandler expiryHandler;
 
     public PlacementOfferServiceImpl(
             JpaPlacementOfferRepository offerRepository,
@@ -86,6 +88,8 @@ public class PlacementOfferServiceImpl implements PlacementOfferService {
         this.auditLogService = auditLogService;
         this.notificationService = notificationService;
         this.redisJobSlotService = redisJobSlotService != null ? redisJobSlotService : new RedisJobSlotService(null, false);
+        this.notifier = new OfferNotifier(notificationService, userRepository);
+        this.expiryHandler = new OfferExpiryHandler(offerRepository, applicationRepository, this.redisJobSlotService, notifier);
     }
 
     @Override
@@ -94,7 +98,7 @@ public class PlacementOfferServiceImpl implements PlacementOfferService {
         PlacementOffer offer = offerRepository.findByApplicationId(applicationId)
             .orElseThrow(() -> new ResourceNotFoundException("PlacementOffer", "applicationId", applicationId));
         ResourceAuthorization.require(ResourceAuthorization.canReadApplication(currentActor(), offer.getApplication()));
-        return mapToResponse(offer);
+        return PlacementOfferResponseMapper.toResponse(offer);
     }
 
     @Override
@@ -103,7 +107,7 @@ public class PlacementOfferServiceImpl implements PlacementOfferService {
         PlacementOffer offer = offerRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("PlacementOffer", "id", id));
         ResourceAuthorization.require(ResourceAuthorization.canReadApplication(currentActor(), offer.getApplication()));
-        return mapToResponse(offer);
+        return PlacementOfferResponseMapper.toResponse(offer);
     }
 
     @Override
@@ -196,7 +200,7 @@ public class PlacementOfferServiceImpl implements PlacementOfferService {
             "/offers/" + saved.getId()
         );
 
-        return mapToResponse(saved);
+        return PlacementOfferResponseMapper.toResponse(saved);
     }
 
     @Override
@@ -220,9 +224,9 @@ public class PlacementOfferServiceImpl implements PlacementOfferService {
             throw new BadRequestException("Sinh viên chỉ có thể ACCEPTED hoặc DECLINED Offer");
         }
 
-        if (OffsetDateTime.now().isAfter(offer.getExpiresAt())) {
-            offer.setStatus(OfferStatus.EXPIRED);
-            offerRepository.save(offer);
+        if (expiryHandler.isOverdue(offer, OffsetDateTime.now())) {
+            // Lưu lại (noRollbackFor) để offer hết hạn, hồ sơ được đóng và chỗ giữ được nhả.
+            expiryHandler.expire(offer);
             throw new BadRequestException("Offer đã hết hạn phản hồi");
         }
 
@@ -285,71 +289,39 @@ public class PlacementOfferServiceImpl implements PlacementOfferService {
             null
         );
 
-        User jobCreator = offer.getApplication().getJob().getCreatedBy();
-        if (jobCreator != null) {
-            String studentName = offer.getApplication().getStudent().getFullName();
-            String jobTitle = offer.getApplication().getJob().getTitle();
-            String actionDesc = status == OfferStatus.ACCEPTED ? "chấp nhận" : "từ chối";
+        String studentName = offer.getApplication().getStudent().getFullName();
+        String actionDesc = status == OfferStatus.ACCEPTED ? "chấp nhận" : "từ chối";
+        notifier.notifyCompany(offer.getApplication(), "OFFER_RESPONSE",
+            "Sinh viên " + actionDesc + " lời mời thực tập",
+            "Sinh viên " + studentName + " đã " + actionDesc + " offer vị trí '"
+                + offer.getApplication().getJob().getTitle() + "'.",
+            "/offers/" + saved.getId());
 
-            notificationService.sendNotification(
-                jobCreator.getId(),
-                "OFFER_RESPONSE",
-                "Sinh viên " + actionDesc + " lời mời thực tập",
-                "Sinh viên " + studentName + " đã " + actionDesc + " offer vị trí '" + jobTitle + "'.",
-                "/offers/" + saved.getId()
-            );
+        return PlacementOfferResponseMapper.toResponse(saved);
+    }
+
+    @Override
+    @Transactional
+    public int expireOverdueOffers(OffsetDateTime now) {
+        int expired = expiryHandler.expireOverdue(now);
+        if (expired > 0) {
+            log.info("Đã chuyển {} offer quá hạn sang EXPIRED", expired);
         }
-
-        return mapToResponse(saved);
+        return expired;
     }
 
     private void notifyOfferDeclinedAuto(PlacementOffer other) {
-        User creator = other.getApplication().getJob().getCreatedBy();
-        if (creator != null) {
-            notificationService.sendNotification(
-                creator.getId(),
-                "OFFER_DECLINED_AUTO",
-                "Lời mời thực tập tự động hủy",
-                "Sinh viên " + other.getApplication().getStudent().getFullName()
-                    + " đã chấp nhận một đề nghị thực tập khác trong kỳ này.",
-                "/offers/" + other.getId()
-            );
-        }
+        notifier.notifyCompany(other.getApplication(), "OFFER_DECLINED_AUTO", "Lời mời thực tập tự động hủy",
+            "Sinh viên " + other.getApplication().getStudent().getFullName()
+                + " đã chấp nhận một đề nghị thực tập khác trong kỳ này.",
+            "/offers/" + other.getId());
     }
 
     private void notifyApplicationWithdrawnAuto(JobApplication otherApp) {
-        User creator = otherApp.getJob().getCreatedBy();
-        if (creator != null) {
-            notificationService.sendNotification(
-                creator.getId(),
-                "APPLICATION_WITHDRAWN_AUTO",
-                "Hồ sơ ứng tuyển tự động rút",
-                "Sinh viên " + otherApp.getStudent().getFullName()
-                    + " đã chấp nhận một lời mời thực tập khác trong kỳ.",
-                "/company/candidates"
-            );
-        }
-    }
-
-    private PlacementOfferResponse mapToResponse(PlacementOffer entity) {
-        return PlacementOfferResponse.builder()
-            .id(entity.getId())
-            .applicationId(entity.getApplication().getId())
-            .studentId(entity.getApplication().getStudent().getId())
-            .studentName(entity.getApplication().getStudent().getFullName())
-            .jobTitle(entity.getApplication().getJob().getTitle())
-            .companyName(entity.getApplication().getJob().getCompany().getCompanyName())
-            .proposedMentorId(entity.getProposedMentor() != null ? entity.getProposedMentor().getId() : null)
-            .proposedMentorName(entity.getProposedMentor() != null ? entity.getProposedMentor().getFullName() : null)
-            .startDate(entity.getStartDate())
-            .endDate(entity.getEndDate())
-            .stipend(entity.getStipend())
-            .termsSnapshot(entity.getTermsSnapshot())
-            .status(entity.getStatus())
-            .expiresAt(entity.getExpiresAt())
-            .respondedAt(entity.getRespondedAt())
-            .createdAt(entity.getCreatedAt())
-            .build();
+        notifier.notifyCompany(otherApp, "APPLICATION_WITHDRAWN_AUTO", "Hồ sơ ứng tuyển tự động rút",
+            "Sinh viên " + otherApp.getStudent().getFullName()
+                + " đã chấp nhận một lời mời thực tập khác trong kỳ.",
+            "/company/candidates");
     }
 
     private User currentActor() {

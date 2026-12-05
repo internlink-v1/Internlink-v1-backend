@@ -20,15 +20,15 @@ public interface JpaLearningAgreementRepository extends JpaRepository<LearningAg
     @EntityGraph(attributePaths = {"offer", "offer.proposedMentor", "student", "company", "department"})
     Optional<LearningAgreement> findByOfferId(UUID offerId);
 
-    @EntityGraph(attributePaths = {"offer", "offer.proposedMentor", "student", "company", "department"})
+    @EntityGraph(attributePaths = {"offer", "offer.proposedMentor", "offer.application.job", "student", "company", "department"})
     List<LearningAgreement> findByStudentId(UUID studentId);
 
-    @EntityGraph(attributePaths = {"offer", "offer.proposedMentor", "student", "company", "department"})
+    @EntityGraph(attributePaths = {"offer", "offer.proposedMentor", "offer.application.job", "student", "company", "department"})
     List<LearningAgreement> findByCompanyId(UUID companyId);
 
-    @EntityGraph(attributePaths = {"offer", "offer.proposedMentor", "student", "company", "department"})
+    @EntityGraph(attributePaths = {"offer", "offer.proposedMentor", "offer.application.job", "student", "company", "department"})
     List<LearningAgreement> findByDepartmentId(UUID departmentId);
 
-    @EntityGraph(attributePaths = {"offer", "offer.proposedMentor", "student", "company", "department"})
+    @EntityGraph(attributePaths = {"offer", "offer.proposedMentor", "offer.application.job", "student", "company", "department"})
     List<LearningAgreement> findByDepartmentIdAndStatus(UUID departmentId, AgreementStatus status);
 }

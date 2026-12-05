@@ -79,7 +79,7 @@ public class AiMatchingServiceImpl implements AiMatchingService {
     }
 
     @Override
-    @Transactional
+    // Không @Transactional: handler tự mở tx ngắn quanh phần DB, lời gọi AI nằm ngoài tx (M5).
     public List<StudentSkillResponse> syncCvSkills(UUID studentId, UUID documentId, String cvText) {
         if (!studentId.equals(securityGuard.currentUser().getId())) {
             throw new ForbiddenException("Chỉ sinh viên sở hữu CV mới được đồng bộ kỹ năng");
@@ -88,7 +88,7 @@ public class AiMatchingServiceImpl implements AiMatchingService {
     }
 
     @Override
-    @Transactional
+    // Không @Transactional: handler tự mở tx ngắn quanh phần DB, lời gọi AI nằm ngoài tx (M5).
     public UUID reprocessFailedCvRun(UUID runId, String cvText) {
         return cvProcessingHandler.reprocessFailedCvRun(runId, cvText);
     }
@@ -113,13 +113,13 @@ public class AiMatchingServiceImpl implements AiMatchingService {
     }
 
     @Override
-    @Transactional
+    // Không @Transactional: handler tự mở tx ngắn quanh phần DB, lời gọi AI nằm ngoài tx (M5).
     public AiMatchScoreResponse calculateMatchScoreForJob(UUID studentId, UUID jobId) {
         return matchScoringHandler.calculateMatchScoreForJob(studentId, jobId);
     }
 
     @Override
-    @Transactional
+    // Không @Transactional: handler tự mở tx ngắn quanh phần DB, lời gọi AI nằm ngoài tx (M5).
     public List<AiMatchScoreResponse> recommendJobsForStudent(UUID studentId, UUID termId) {
         return matchScoringHandler.recommendJobsForStudent(studentId, termId);
     }

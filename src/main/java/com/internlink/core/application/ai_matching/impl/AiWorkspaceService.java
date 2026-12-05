@@ -43,6 +43,7 @@ public class AiWorkspaceService {
     private final AiMatchingMapper mapper;
     private final AiRunNotificationHelper runNotifications;
     private final com.internlink.core.application.organization.TermDepartmentScope termScope;
+    private final AiTransactions tx;
 
     private User actor() {
         UUID id = guard.currentUser().getId();
@@ -50,10 +51,10 @@ public class AiWorkspaceService {
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", id));
     }
 
-    @Transactional
+    // Không @Transactional (M5): đọc tài liệu trong tx ngắn, AI chạy ngoài tx, handler tự ghi kết quả.
     public Map<String, Object> extractCv(CvExtractionRequest request) {
         guard.requireRole(UserRole.STUDENT);
-        User actor = actor();
+        User actor = tx.read(this::actor);
         if (!request.consent()) throw new BadRequestException("Cần đồng ý phân tích CV");
         if (request.documentId() != null && request.text() != null && !request.text().isBlank())
             throw new BadRequestException("Chọn một nguồn: tài liệu hoặc văn bản");
@@ -62,28 +63,7 @@ public class AiWorkspaceService {
         context.put("consent", true);
         String text = request.text();
         if (request.documentId() != null) {
-            var document =
-                    documents
-                            .findById(request.documentId())
-                            .orElseThrow(
-                                    () ->
-                                            new ResourceNotFoundException(
-                                                    "Document", "id", request.documentId()));
-            ResourceAuthorization.require(
-                    document.getOwner().getId().equals(actor.getId())
-                            && document.getDocumentType() == DocumentType.CV
-                            && "ACTIVE".equals(document.getStatus())
-                            && document.getDeletedAt() == null);
-            var download = documentService.downloadDocument(document.getId(), actor.getId());
-            if (download.getSizeBytes() != null && download.getSizeBytes() > MAX_BYTES)
-                throw new BadRequestException("CV tối đa 10 MB");
-            try (var stream = download.getResource().getInputStream()) {
-                byte[] bytes = stream.readNBytes(MAX_BYTES + 1);
-                if (bytes.length > MAX_BYTES) throw new BadRequestException("CV tối đa 10 MB");
-                context.put("document_base64", Base64.getEncoder().encodeToString(bytes));
-            } catch (java.io.IOException ex) {
-                throw new BadRequestException("Không đọc được tài liệu nguồn");
-            }
+            context.put("document_base64", tx.read(() -> readOwnedCv(request.documentId(), actor)));
             text = "[document]";
         }
         var result = cvHandler.processCvSkills(actor.getId(), request.documentId(), text, context);
@@ -94,6 +74,26 @@ public class AiWorkspaceService {
         // The extraction endpoint returns the report even on failure so the saved run remains
         // auditable.
         return response;
+    }
+
+    private String readOwnedCv(UUID documentId, User actor) {
+        var document = documents.findById(documentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Document", "id", documentId));
+        ResourceAuthorization.require(
+                document.getOwner().getId().equals(actor.getId())
+                        && document.getDocumentType() == DocumentType.CV
+                        && "ACTIVE".equals(document.getStatus())
+                        && document.getDeletedAt() == null);
+        var download = documentService.downloadDocument(document.getId(), actor.getId());
+        if (download.getSizeBytes() != null && download.getSizeBytes() > MAX_BYTES)
+            throw new BadRequestException("CV tối đa 10 MB");
+        try (var stream = download.getResource().getInputStream()) {
+            byte[] bytes = stream.readNBytes(MAX_BYTES + 1);
+            if (bytes.length > MAX_BYTES) throw new BadRequestException("CV tối đa 10 MB");
+            return Base64.getEncoder().encodeToString(bytes);
+        } catch (java.io.IOException ex) {
+            throw new BadRequestException("Không đọc được tài liệu nguồn");
+        }
     }
 
     @Transactional
@@ -172,16 +172,19 @@ public class AiWorkspaceService {
                         .toList());
     }
 
-    @Transactional(readOnly = true)
+    // Không @Transactional (M5): kiểm tra quyền + đọc JD trong tx ngắn, hai lời gọi AI ở ngoài tx.
     public Map<String, Object> reviewJob(UUID id) {
-        User actor = actor();
-        JobPosition job =
-                jobs.findById(id)
-                        .orElseThrow(() -> new ResourceNotFoundException("JobPosition", "id", id));
-        ResourceAuthorization.require(
-                ResourceAuthorization.representsCompany(actor, job.getCompany().getId())
-                        || ResourceAuthorization.actsForSchool(actor)
-                        || ResourceAuthorization.isFacultyAdmin(actor));
+        JobPosition job = tx.read(() -> {
+            User actor = actor();
+            JobPosition found =
+                    jobs.findById(id)
+                            .orElseThrow(() -> new ResourceNotFoundException("JobPosition", "id", id));
+            ResourceAuthorization.require(
+                    ResourceAuthorization.representsCompany(actor, found.getCompany().getId())
+                            || ResourceAuthorization.actsForSchool(actor)
+                            || ResourceAuthorization.isFacultyAdmin(actor));
+            return found;
+        });
         Map<String, Object> checklist =
                 client.infer(
                         "/api/v1/assistance/job-review",
@@ -217,7 +220,7 @@ public class AiWorkspaceService {
                 true);
     }
 
-    @Transactional(readOnly = true)
+    // Không @Transactional (M5): logbook service tự mở tx đọc; lời gọi AI ở ngoài tx.
     public Map<String, Object> summarize(UUID placementId) {
         // Existing logbook service enforces the actor's placement relationship.
         var rows = logbooks.getLogbooksByPlacement(placementId);
@@ -257,7 +260,6 @@ public class AiWorkspaceService {
         return client.infer("/api/v1/assistance/journal-summary", Map.of("entries", entries));
     }
 
-    @Transactional(readOnly = true)
     public Map<String, Object> learningPlan(List<String> ids, int hours) {
         guard.requireRole(UserRole.STUDENT);
         if (ids == null || ids.isEmpty() || ids.size() > 3 || hours < 1 || hours > 20)

@@ -39,8 +39,10 @@ public class JobPositionNotificationHelper {
                     "/company/jobs"
                 );
             }
-            // 2. Thông báo cho sinh viên trong danh sách kỳ thực tập
-            List<StudentRoster> rosters = studentRosterRepository.findByTermId(job.getTerm().getId());
+            // 2. Thông báo cho sinh viên trong danh sách kỳ thực tập (tin FRESHER không gắn kỳ → bỏ qua)
+            List<StudentRoster> rosters = job.getTerm() == null
+                ? List.of()
+                : studentRosterRepository.findByTermId(job.getTerm().getId());
             for (var roster : rosters) {
                 if (roster.getClaimedUser() != null) {
                     notificationService.sendNotification(

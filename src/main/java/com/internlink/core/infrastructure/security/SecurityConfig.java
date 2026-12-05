@@ -90,7 +90,12 @@ public class SecurityConfig {
                                         new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(
                         auth ->
-                                auth.dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC)
+                                // ASYNC: SSE/streaming đã xác thực ở lượt REQUEST.
+                                // ERROR: /error chỉ hiển thị lỗi của request gốc (đã qua phân quyền);
+                                // chặn nó khiến mọi lỗi chưa commit (vd. trên text/event-stream) bị đổi thành 401.
+                                auth.dispatcherTypeMatchers(
+                                                jakarta.servlet.DispatcherType.ASYNC,
+                                                jakarta.servlet.DispatcherType.ERROR)
                                         .permitAll()
                                         .requestMatchers(
                                                 "/api/v1/auth/login",
@@ -131,7 +136,7 @@ public class SecurityConfig {
         configuration.setAllowedMethods(
                 List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
-        configuration.setExposedHeaders(List.of("X-XSRF-TOKEN", "Retry-After"));
+        configuration.setExposedHeaders(List.of("X-XSRF-TOKEN", "Retry-After", "Idempotent-Replayed"));
         configuration.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

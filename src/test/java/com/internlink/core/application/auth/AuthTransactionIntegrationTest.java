@@ -48,6 +48,14 @@ class AuthTransactionIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired PasswordManagementService passwordManagement;
     @Autowired com.fasterxml.jackson.databind.ObjectMapper json;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /** M1: đẩy thời điểm xoay token ra ngoài khoảng ân hạn để lần dùng lại bị coi là replay. */
+    private void backdateConsumedTokens(User user) {
+        jdbc.update("UPDATE refresh_tokens SET consumed_at = ? WHERE consumed_at IS NOT NULL AND family_id IN "
+                + "(SELECT id FROM auth_session_families WHERE user_id = ?)",
+                OffsetDateTime.now().minusHours(1), user.getId());
+    }
 
     private User user(UserRole role, boolean changePassword) {
         return users.saveAndFlush(User.builder().email(UUID.randomUUID() + "@example.test")
@@ -70,6 +78,7 @@ class AuthTransactionIntegrationTest {
         var request = new MockHttpServletRequest();
         request.setCookies(new Cookie("refresh_token", raw));
         refresh.rotateRefreshToken(request, new MockHttpServletResponse());
+        backdateConsumedTokens(user);
         assertThatThrownBy(() -> refresh.rotateRefreshToken(request, new MockHttpServletResponse()))
                 .isInstanceOf(UnauthorizedException.class);
         assertThat(families.findByUserIdAndRevokedAtIsNull(user.getId())).isEmpty();
@@ -144,6 +153,7 @@ class AuthTransactionIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    /** M1: hai tab refresh cùng lúc → cả hai thành công, chỉ một token thay thế, phiên không bị thu hồi. */
     @Test void concurrentRefreshIssuesOnlyOneReplacementAndRevokesOnReplay() throws Exception {
         User user = user(UserRole.STUDENT, false);
         String raw = refresh.createSessionAndToken(user, null, new MockHttpServletResponse());
@@ -160,8 +170,18 @@ class AuthTransactionIntegrationTest {
             var second = executor.submit(operation);
             start.countDown();
             assertThat(java.util.List.of(first.get(10, java.util.concurrent.TimeUnit.SECONDS),
-                    second.get(10, java.util.concurrent.TimeUnit.SECONDS))).containsExactlyInAnyOrder(true, false);
+                    second.get(10, java.util.concurrent.TimeUnit.SECONDS))).containsExactly(true, true);
         }
+        assertThat(families.findByUserIdAndRevokedAtIsNull(user.getId())).hasSize(1);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM refresh_tokens t JOIN auth_session_families f "
+                + "ON f.id = t.family_id WHERE f.user_id = ?", Long.class, user.getId())).isEqualTo(2L);
+
+        // Dùng lại token cũ sau khoảng ân hạn vẫn là replay → thu hồi cả phiên.
+        backdateConsumedTokens(user);
+        var replay = new MockHttpServletRequest();
+        replay.setCookies(new Cookie("refresh_token", raw));
+        assertThatThrownBy(() -> refresh.rotateRefreshToken(replay, new MockHttpServletResponse()))
+                .isInstanceOf(UnauthorizedException.class);
         assertThat(families.findByUserIdAndRevokedAtIsNull(user.getId())).isEmpty();
     }
 

@@ -25,4 +25,15 @@ public interface JpaUserRepository extends JpaRepository<User, UUID> {
     List<User> findByDepartmentIdAndRole(UUID departmentId, UserRole role);
     List<User> findByCompanyIdAndRole(UUID companyId, UserRole role);
     boolean existsByEmail(String email);
+
+    /** L6: danh sách người dùng cho admin, lọc vai trò + tìm theo tên/email ngay trong DB, có phân trang. */
+    @org.springframework.data.jpa.repository.Query("""
+        select u from User u
+        where u.role in :roles
+          and (lower(u.email) like :pattern escape '!' or lower(coalesce(u.fullName, '')) like :pattern escape '!')
+        """)
+    org.springframework.data.domain.Page<User> searchForAdmin(
+        @org.springframework.data.repository.query.Param("roles") java.util.Collection<UserRole> roles,
+        @org.springframework.data.repository.query.Param("pattern") String pattern,
+        org.springframework.data.domain.Pageable pageable);
 }

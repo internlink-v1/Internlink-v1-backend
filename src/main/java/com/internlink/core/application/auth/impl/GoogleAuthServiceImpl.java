@@ -43,6 +43,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
     private final CookieUtils cookieUtils;
     private final PasswordEncoder passwordEncoder;
     private final GoogleTokenVerifier tokenVerifier;
+    private final com.internlink.core.infrastructure.security.ClientIpResolver clientIps;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.internlink.core.application.system.AuditLogService auditLogService;
@@ -103,7 +104,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
                     authMeta
                 );
             } catch (Exception ex) {
-                log.debug("Lỗi ghi audit log Google login: {}", ex.getMessage());
+                log.warn("Lỗi ghi audit log Google login", ex);
             }
         }
 
@@ -117,7 +118,7 @@ public class GoogleAuthServiceImpl implements GoogleAuthService {
     }
 
     private String extractClientIp(HttpServletRequest request) {
-        if (request == null) return null;
-        return request.getRemoteAddr();
+        // L1: lấy IP thật của client sau reverse proxy tin cậy (cùng logic với rate limit/audit).
+        return clientIps.resolve(request);
     }
 }

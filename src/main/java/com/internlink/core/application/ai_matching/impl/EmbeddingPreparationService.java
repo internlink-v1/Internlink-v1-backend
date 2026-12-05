@@ -102,7 +102,7 @@ public class EmbeddingPreparationService {
             byte[] digest = MessageDigest.getInstance("SHA-256")
                 .digest(text.strip().getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
-        } catch (Exception ex) {
+        } catch (java.security.NoSuchAlgorithmException ex) {
             throw new IllegalStateException("SHA-256 unavailable", ex);
         }
     }

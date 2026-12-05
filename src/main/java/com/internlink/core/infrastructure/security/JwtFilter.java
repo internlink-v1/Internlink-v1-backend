@@ -70,8 +70,14 @@ public class JwtFilter extends OncePerRequestFilter {
                     }
                 }
             }
+        } catch (com.internlink.core.shared.exception.ResourceNotFoundException ex) {
+            // L5: token hợp lệ nhưng user đã bị xóa — tình huống bình thường, request đi tiếp như khách.
+            log.debug("Bỏ qua JWT của tài khoản không còn tồn tại");
         } catch (Exception ex) {
-            log.error("Không thể xác thực người dùng trong Security Context: {}", ex.getMessage());
+            // L5: không ghi message (có thể chứa dữ liệu token/user) và không dùng ERROR cho lỗi phía client;
+            // stack trace chỉ hiện khi bật DEBUG để điều tra.
+            log.warn("Không xác thực được JWT ({}), xử lý request như chưa đăng nhập", ex.getClass().getSimpleName());
+            log.debug("Chi tiết lỗi xác thực JWT", ex);
         }
 
         filterChain.doFilter(request, response);

@@ -1,5 +1,6 @@
 package com.internlink.core.application.organization;
 
+import com.internlink.core.shared.time.AppTime;
 import com.internlink.core.application.organization.TermPlanDocumentService.PlanDocument;
 import com.internlink.core.application.organization.TermPlanService.MilestoneItem;
 import com.internlink.core.application.system.impl.PostSlugNormalizer;
@@ -25,7 +26,7 @@ import java.util.*;
 @Component
 @RequiredArgsConstructor
 public class TermPlanNewsPublisher {
-    private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final ZoneId VN = AppTime.ZONE;
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     /** Ảnh bìa có sẵn ở frontend (public/images); Văn phòng vẫn đổi được ảnh khác khi sửa bài. */
     static final String DEFAULT_COVER = "/images/news-term-plan-cover.jpg";

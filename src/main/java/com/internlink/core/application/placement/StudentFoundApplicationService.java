@@ -50,16 +50,41 @@ public class StudentFoundApplicationService {
                 && term.getStatus() != TermStatus.APPLICATION_OPEN && term.getStatus() != TermStatus.ACTIVE)
             throw new BadRequestException("Kỳ thực tập chưa mở hoặc đã đóng đăng ký nơi tự tìm");
         var roster = requireRoster(term, student);
-        if (applications.findByTermIdAndStudentId(term.getId(), student.getId()).isPresent()
-            || !placements.findByTermIdAndStudentId(term.getId(), student.getId()).isEmpty())
-            throw new BadRequestException("Sinh viên đã có Phiếu tiếp nhận hoặc lần thực tập trong kỳ");
+        requireNoLivePlacement(term, student);
         requireValidPeriod(request, term, roster);
         var app = StudentFoundApplication.builder().term(term).student(student)
             .source(agreement != null ? AcceptanceFormSource.SYSTEM_OFFER : AcceptanceFormSource.SELF_FOUND)
             .agreement(agreement).status(AcceptanceFormStatus.DRAFT).build();
         app.setSourceJob(resolveSourceJob(request));
         applyForm(app, request);
+        app.setReplacesApplication(supersedePreviousForm(term, student));
         return mapper.toResponse(applications.save(app));
+    }
+
+    /** Lần thực tập đã chấm dứt hoặc chuyển đơn vị không chặn SV nộp phiếu thay thế. */
+    private void requireNoLivePlacement(InternshipTerm term, User student) {
+        boolean live = placements.findByTermIdAndStudentId(term.getId(), student.getId()).stream()
+            .anyMatch(p -> p.getStatus() != PlacementStatus.TERMINATED && p.getStatus() != PlacementStatus.TRANSFERRED);
+        if (live) throw new BadRequestException("Sinh viên đang có lần thực tập trong kỳ");
+    }
+
+    /**
+     * Mỗi kỳ SV chỉ có một phiếu hiệu lực. Phiếu bị Khoa từ chối được thay bằng phiếu mới
+     * (có thể đổi nguồn: tự tìm ↔ thỏa thuận trong hệ thống); phiếu đang xử lý thì phải sửa chính nó.
+     * Trả về phiếu bị thay (hoặc phiếu đã bị thay gần nhất sau khi chấm dứt/chuyển đơn vị) để lưu vết.
+     */
+    private StudentFoundApplication supersedePreviousForm(InternshipTerm term, User student) {
+        var current = applications.findByTermIdAndStudentIdAndSupersededAtIsNull(term.getId(), student.getId());
+        if (current.isEmpty())
+            return applications.findFirstByTermIdAndStudentIdAndSupersededAtIsNotNullOrderBySupersededAtDesc(
+                term.getId(), student.getId()).orElse(null);
+        var previous = current.get();
+        if (!AcceptanceFormStatus.REJECTED.equals(previous.getStatus()))
+            throw new BadRequestException("Sinh viên đã có Phiếu tiếp nhận trong kỳ, hãy chỉnh sửa phiếu hiện có");
+        previous.setSupersededAt(OffsetDateTime.now());
+        // Flush trước khi chèn phiếu mới để không vướng unique index (term, student) WHERE superseded_at IS NULL.
+        applications.saveAndFlush(previous);
+        return previous;
     }
 
     @Transactional
@@ -67,6 +92,7 @@ public class StudentFoundApplicationService {
         var app = lookup.get(id);
         TermGuard.requireNotClosed(app.getTerm());
         ResourceAuthorization.require(lookup.actor().getId().equals(app.getStudent().getId()));
+        requireNotSuperseded(app);
         if (!AcceptanceFormStatus.EDITABLE.contains(app.getStatus()))
             throw new BadRequestException("Phiếu đã nộp hoặc đã duyệt, không thể sửa");
         UUID currentAgreement = app.getAgreement() != null ? app.getAgreement().getId() : null;
@@ -86,6 +112,7 @@ public class StudentFoundApplicationService {
         var app = lookup.get(id);
         TermGuard.requireNotClosed(app.getTerm());
         ResourceAuthorization.require(lookup.actor().getId().equals(app.getStudent().getId()));
+        requireNotSuperseded(app);
         if (!AcceptanceFormStatus.DRAFT.equals(app.getStatus()) && !AcceptanceFormStatus.REVISION_REQUIRED.equals(app.getStatus()))
             throw new BadRequestException("Phiếu không ở trạng thái được nộp");
         Document document = documents.findById(documentId)
@@ -103,6 +130,10 @@ public class StudentFoundApplicationService {
         var saved = applications.save(app);
         notifier.submitted(saved);
         return mapper.toResponse(saved);
+    }
+
+    private static void requireNotSuperseded(StudentFoundApplication app) {
+        if (app.isSuperseded()) throw new BadRequestException("Phiếu này đã được thay bằng phiếu mới");
     }
 
     /** Chỉ lần nộp đầu so với hạn; nộp lại sau khi bị yêu cầu bổ sung không bị tính trễ hay khóa. */

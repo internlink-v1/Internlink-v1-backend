@@ -1,5 +1,6 @@
 package com.internlink.core.application.assistant;
 
+import com.internlink.core.shared.time.AppTime;
 import com.internlink.core.infrastructure.integration.ai.AiServiceClient;
 import com.internlink.core.infrastructure.security.CustomUserDetail;
 import com.internlink.core.presentation.assistant.AssistantChatRequest;
@@ -26,7 +27,7 @@ public class AssistantChatService {
     static final String UNAVAILABLE = "CapyLink đang tạm nghỉ một chút. Bạn thử lại sau ít phút, hoặc xem mục "
             + "Cẩm nang thực tập và trang Việc làm trong lúc chờ nhé.";
 
-    private static final ZoneId VN = ZoneId.of("Asia/Ho_Chi_Minh");
+    private static final ZoneId VN = AppTime.ZONE;
 
     private final AiServiceClient ai;
     private final AssistantKnowledgeProvider knowledge;

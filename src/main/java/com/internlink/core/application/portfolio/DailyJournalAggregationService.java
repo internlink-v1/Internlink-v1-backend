@@ -1,5 +1,6 @@
 package com.internlink.core.application.portfolio;
 
+import com.internlink.core.shared.time.AppTime;
 import com.internlink.core.domain.placement.DailyJournal;
 import com.internlink.core.domain.placement.InternshipPlacement;
 import com.internlink.core.domain.placement.WeeklyLogbook;
@@ -12,7 +13,6 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -73,7 +73,7 @@ public class DailyJournalAggregationService {
     }
 
     public void validateWeekForSubmission(InternshipPlacement p, DailyJournalService.Week w) {
-        if (w.end().isAfter(LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")))) {
+        if (w.end().isAfter(LocalDate.now(AppTime.ZONE))) {
             throw new BadRequestException("Chỉ tổng hợp khi tuần đã kết thúc");
         }
 

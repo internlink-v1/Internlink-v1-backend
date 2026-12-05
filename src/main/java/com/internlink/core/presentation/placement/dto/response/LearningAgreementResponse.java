@@ -45,4 +45,8 @@ public class LearningAgreementResponse {
     private String facultySignedAt;
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
+    /** Lý do Khoa yêu cầu chỉnh sửa gần nhất (chỉ có khi đang REVISION_REQUESTED). */
+    private String revisionNote;
+    /** Lịch sử rà soát/chỉnh sửa: type, actorName, actorRole, at, reason, changes. */
+    private java.util.List<Map<String, Object>> amendments;
 }

@@ -14,6 +14,8 @@ import com.internlink.core.shared.enums.PlacementStatus;
 import com.internlink.core.shared.enums.UserRole;
 import com.internlink.core.shared.exception.BadRequestException;
 import com.internlink.core.shared.exception.ResourceNotFoundException;
+import com.internlink.core.shared.security.ResourceAuthorization;
+import com.internlink.core.shared.security.SecurityGuard;
 import com.internlink.core.shared.security.TermGuard;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -38,6 +40,9 @@ public class AttendanceLogServiceImpl implements AttendanceLogService {
     @Override
     @Transactional(readOnly = true)
     public List<AttendanceLogResponse> getAttendanceByPlacement(UUID placementId) {
+        InternshipPlacement placement = placementRepository.findById(placementId)
+            .orElseThrow(() -> new ResourceNotFoundException("InternshipPlacement", "id", placementId));
+        requireCanRead(placement);
         return attendanceRepository.findByPlacementId(placementId).stream()
             .map(this::mapToResponse)
             .toList();
@@ -48,7 +53,16 @@ public class AttendanceLogServiceImpl implements AttendanceLogService {
     public AttendanceLogResponse getAttendanceById(UUID id) {
         AttendanceLog log = attendanceRepository.findById(id)
             .orElseThrow(() -> new ResourceNotFoundException("AttendanceLog", "id", id));
+        requireCanRead(log.getPlacement());
         return mapToResponse(log);
+    }
+
+    /** Chống IDOR: chỉ SV chủ hồ sơ, mentor/GV phụ trách, Khoa quản lý hoặc Admin được xem chấm công. */
+    private void requireCanRead(InternshipPlacement placement) {
+        UUID actorId = new SecurityGuard().currentUser().getId();
+        User actor = userRepository.findById(actorId)
+            .orElseThrow(() -> new ResourceNotFoundException("User", "id", actorId));
+        ResourceAuthorization.require(ResourceAuthorization.canReadPlacement(actor, placement));
     }
 
     @Override

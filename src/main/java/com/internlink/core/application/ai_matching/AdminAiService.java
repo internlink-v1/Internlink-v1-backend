@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import com.internlink.core.application.ai_matching.impl.AiTransactions;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.OffsetDateTime;
@@ -35,6 +36,7 @@ public class AdminAiService {
     private final AiMatchingService matchingService;
     private final SecurityGuard securityGuard;
     private final AuditLogService auditLogService;
+    private final AiTransactions tx;
 
     @Transactional(readOnly = true)
     public Stats stats() {
@@ -96,15 +98,17 @@ public class AdminAiService {
             skill.getIsActive(), skill.getUpdatedAt())).toList();
     }
 
-    @Transactional
+    // Không @Transactional (M5): lượt xử lý lại tự mở tx ngắn quanh DB, lời gọi AI nằm ngoài tx.
     public Detail retry(UUID id, String cvText) {
         securityGuard.requireRole(UserRole.ADMIN);
         UUID newId = matchingService.reprocessFailedCvRun(id, cvText);
-        Detail result = detail(newId);
-        auditLogService.logAction(securityGuard.currentUser().getId(), "AI_CV_RETRY", "AI_RUN", newId,
-            result.run().status() == AiRunStatus.COMPLETED ? "SUCCESS" : "FAILED",
-            Map.of("retryOf", id.toString()), null);
-        return result;
+        return tx.write(() -> {
+            Detail result = detail(newId);
+            auditLogService.logAction(securityGuard.currentUser().getId(), "AI_CV_RETRY", "AI_RUN", newId,
+                result.run().status() == AiRunStatus.COMPLETED ? "SUCCESS" : "FAILED",
+                Map.of("retryOf", id.toString()), null);
+            return result;
+        });
     }
 
     private Detail mapDetail(AiRun run) {

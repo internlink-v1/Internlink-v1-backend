@@ -61,12 +61,10 @@ public class InternshipTermServiceImpl implements InternshipTermService {
     public List<InternshipTermResponse> getActiveTerms() {
         List<InternshipTerm> terms = termRepository.findByStatus(TermStatus.ACTIVE);
         if (terms.isEmpty()) {
-            terms = termRepository.findAll().stream()
-                .filter(t -> t.getStatus() != TermStatus.CLOSED)
-                .toList();
-        }
-        if (terms.isEmpty()) {
-            terms = termRepository.findAll();
+            // L6: bảng học kỳ nhỏ, chỉ đọc một lần cho cả hai mức dự phòng.
+            List<InternshipTerm> all = termRepository.findAll();
+            List<InternshipTerm> notClosed = all.stream().filter(t -> t.getStatus() != TermStatus.CLOSED).toList();
+            terms = notClosed.isEmpty() ? all : notClosed;
         }
         return terms.stream().map(this::mapToResponse).toList();
     }

@@ -1,5 +1,6 @@
 package com.internlink.core.application.organization;
 
+import com.internlink.core.shared.time.AppTime;
 import com.internlink.core.application.portfolio.PortfolioDocxExporter;
 import com.internlink.core.infrastructure.integration.storage.OfficialTemplateStore;
 import com.internlink.core.shared.enums.ReportTemplateType;
@@ -177,8 +178,8 @@ public class SampleTemplateDocumentGenerator {
         meta.put("mentorEmail", "........................@gmail.com");
         meta.put("lecturerName", "...........................................................");
         meta.put("departmentName", "TRƯỜNG CÔNG NGHỆ THÔNG TIN VÀ TRUYỀN THÔNG");
-        meta.put("startDate", LocalDate.now().toString());
-        meta.put("endDate", LocalDate.now().plusWeeks(type == ReportTemplateType.FORM_04_RECEPTION_12W ? 12 : 8).toString());
+        meta.put("startDate", AppTime.today().toString());
+        meta.put("endDate", AppTime.today().plusWeeks(type == ReportTemplateType.FORM_04_RECEPTION_12W ? 12 : 8).toString());
         meta.put("weekCount", type == ReportTemplateType.FORM_04_RECEPTION_12W ? 12 : 8);
         meta.put("components", List.of(
             Map.of("code", "REPORT", "name", "Báo cáo thực tập & kết quả công việc", "weight", 0.6, "assessorRole", "LECTURER"),

@@ -31,7 +31,7 @@ public class StorageServiceRouter {
         StorageProvider resolved;
         try {
             resolved = StorageProvider.valueOf(activeProviderStr.trim().toUpperCase());
-        } catch (Exception e) {
+        } catch (IllegalArgumentException | NullPointerException e) {
             throw new IllegalArgumentException("STORAGE_PROVIDER phải là LOCAL, GOOGLE_DRIVE hoặc R2");
         }
         this.defaultProvider = resolved;

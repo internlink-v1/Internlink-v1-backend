@@ -1,5 +1,6 @@
 package com.internlink.core.application.placement;
 
+import com.internlink.core.shared.time.AppTime;
 import com.internlink.core.domain.organization.InternshipTerm;
 import com.internlink.core.domain.organization.TermMilestone;
 import com.internlink.core.domain.placement.InternshipDurationRule;
@@ -8,7 +9,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
@@ -22,7 +22,7 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class AcceptanceFormDeadline {
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy")
-        .withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
+        .withZone(AppTime.ZONE);
 
     private final JpaTermMilestoneRepository milestones;
 
