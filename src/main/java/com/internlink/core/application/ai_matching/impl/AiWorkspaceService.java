@@ -130,7 +130,14 @@ public class AiWorkspaceService {
         List<InternshipTerm> visibleTerms = List.of();
         List<JobPosition> visibleJobs = List.of();
         if (actor.getRole() == UserRole.STUDENT) {
-            visibleTerms = terms.findAllByOrderByStartDateDesc();
+            // Students only see terms whose roster they are on; otherwise the
+            // ACTIVE-first default can land on a term they cannot apply to.
+            Set<UUID> rosterTermIds = rosters.findByClaimedUserId(actor.getId()).stream()
+                    .map(r -> r.getTerm().getId())
+                    .collect(java.util.stream.Collectors.toSet());
+            visibleTerms = terms.findAllByOrderByStartDateDesc().stream()
+                    .filter(t -> rosterTermIds.contains(t.getId()))
+                    .toList();
         } else if (actor.getRole() == UserRole.FACULTY_ADMIN && actor.getDepartment() != null) {
             visibleTerms = terms.findAllByOrderByStartDateDesc();
             visibleJobs =

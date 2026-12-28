@@ -246,6 +246,58 @@ class AiMatchingServiceImplTest {
     }
 
     @Test
+    void newCvReplacesOldCvSkillsButKeepsDeclaredAndStillPresentConfirmed() {
+        UUID studentId = UUID.randomUUID();
+        User student = student(studentId);
+        SkillTaxonomy java = taxonomy("skill-java", "Java");
+        SkillTaxonomy php = taxonomy("skill-php", "PHP");
+        SkillTaxonomy sql = taxonomy("skill-sql", "SQL");
+        StudentSkill javaConfirmed = cvSkill(studentId, java, true);
+        StudentSkill phpConfirmedOldCv = cvSkill(studentId, php, true);
+        StudentSkill sqlDeclared = StudentSkill.builder().id(new StudentSkillId(studentId, "skill-sql"))
+            .student(student).skill(sql).source(SkillSource.STUDENT_DECLARED).isConfirmed(true).build();
+
+        when(userRepository.findById(studentId)).thenReturn(Optional.of(student));
+        when(securityGuard.currentUser()).thenReturn(CustomUserDetail.create(student));
+        when(aiServiceClient.extractSkills("Java"))
+            .thenReturn(Map.of("skills", List.of(Map.of("skill_id", "skill-java", "assertion_status", "affirmed"))));
+        when(taxonomyRepository.findById("skill-java")).thenReturn(Optional.of(java));
+        when(studentSkillRepository.findById(new StudentSkillId(studentId, "skill-java"))).thenReturn(Optional.of(javaConfirmed));
+        when(studentSkillRepository.findByIdStudentId(studentId)).thenReturn(List.of(javaConfirmed, phpConfirmedOldCv, sqlDeclared));
+        when(studentSkillRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        List<StudentSkillResponse> responses = service.syncCvSkills(studentId, null, "Java");
+
+        assertThat(responses).extracting(StudentSkillResponse::getSkillId).containsExactly("skill-java");
+        assertThat(javaConfirmed.getIsConfirmed()).isTrue();
+        verify(studentSkillRepository).deleteAll(List.of(phpConfirmedOldCv));
+    }
+
+    @Test
+    void confirmedSkillIsUnconfirmedWhenNewCvSaysStillLearning() {
+        UUID studentId = UUID.randomUUID();
+        User student = student(studentId);
+        SkillTaxonomy java = taxonomy("skill-java", "Java");
+        StudentSkill javaConfirmed = cvSkill(studentId, java, true);
+        when(userRepository.findById(studentId)).thenReturn(Optional.of(student));
+        when(securityGuard.currentUser()).thenReturn(CustomUserDetail.create(student));
+        when(aiServiceClient.extractSkills("Java"))
+            .thenReturn(Map.of("skills", List.of(Map.of("skill_id", "skill-java", "assertion_status", "learning"))));
+        when(taxonomyRepository.findById("skill-java")).thenReturn(Optional.of(java));
+        when(studentSkillRepository.findById(new StudentSkillId(studentId, "skill-java"))).thenReturn(Optional.of(javaConfirmed));
+        when(studentSkillRepository.saveAll(any())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        service.syncCvSkills(studentId, null, "Java");
+
+        assertThat(javaConfirmed.getIsConfirmed()).isFalse();
+    }
+
+    private StudentSkill cvSkill(UUID studentId, SkillTaxonomy skill, boolean confirmed) {
+        return StudentSkill.builder().id(new StudentSkillId(studentId, skill.getId()))
+            .student(student(studentId)).skill(skill).source(SkillSource.CV_AI).isConfirmed(confirmed).build();
+    }
+
+    @Test
     void syncCvSkillsThrowsWhenStudentDoesNotExist() {
         UUID studentId = UUID.randomUUID();
         when(securityGuard.currentUser()).thenReturn(CustomUserDetail.create(student(studentId)));

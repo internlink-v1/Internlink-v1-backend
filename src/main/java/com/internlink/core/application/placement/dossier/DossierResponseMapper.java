@@ -35,6 +35,8 @@ public class DossierResponseMapper {
         String lockReason = null;
         if (termClosed) {
             lockReason = "Học kỳ thực tập đã chính thức kết thúc (CLOSED). Toàn bộ hồ sơ đã khóa lưu trữ học vụ.";
+        } else if (placement.getStatus() == PlacementStatus.PREPARING) {
+            lockReason = "Đợt thực tập chưa bắt đầu. Hồ sơ sẽ mở khi Khoa xác nhận bắt đầu thực tập cho bạn.";
         } else if (finished) {
             lockReason = "Đợt thực tập của bạn đã hoàn tất/kết thúc (" + placement.getStatus() + "). Toàn bộ hồ sơ đã khóa lưu trữ.";
         } else if (overdue) {

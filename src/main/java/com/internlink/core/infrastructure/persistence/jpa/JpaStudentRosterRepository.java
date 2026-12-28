@@ -54,5 +54,8 @@ public interface JpaStudentRosterRepository extends JpaRepository<StudentRoster,
                                                        @Param("termId") UUID termId);
 
     Optional<StudentRoster> findFirstByClaimedUserIdOrderByCreatedAtDesc(UUID userId);
+
+    List<StudentRoster> findByClaimedUserId(UUID userId);
+
     Optional<StudentRoster> findFirstByOfficialEmailOrderByCreatedAtDesc(String officialEmail);
 }

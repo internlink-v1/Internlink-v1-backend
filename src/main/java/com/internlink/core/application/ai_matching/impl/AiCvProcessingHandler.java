@@ -38,6 +38,9 @@ import java.security.MessageDigest;
 @RequiredArgsConstructor
 public class AiCvProcessingHandler {
 
+    /** Câu nguồn nói chưa có / đang học kỹ năng → không giữ trạng thái đã xác nhận. */
+    private static final Set<String> NOT_YET_HELD = Set.of("negated", "learning");
+
     private final JpaUserRepository userRepository;
     private final JpaDocumentRepository documentRepository;
     private final JpaAiRunRepository aiRunRepository;
@@ -125,23 +128,30 @@ public class AiCvProcessingHandler {
         afterRunSaved.accept(run);
         if (failed) return new CvProcessingResult(run, List.of());
 
-        // 3. Phân tích kết quả và lưu vào student_skills
+        // 3. Phân tích kết quả và lưu vào student_skills. Kỹ năng CV_AI đi theo CV vừa phân tích:
+        // kỹ năng của CV cũ mà CV mới không còn nêu sẽ bị gỡ; kỹ năng tự khai không bị động tới.
         List<Map<String, Object>> extractedSkills = mapper.extractSkillItems(aiResult);
         List<StudentSkill> skillsToSave = new ArrayList<>();
+        Set<String> foundSkillIds = new HashSet<>();
 
         for (Map<String, Object> item : extractedSkills) {
             String skillId = mapper.getString(item, "skill_id", "id");
-            if (skillId == null) continue;
+            if (skillId == null || foundSkillIds.contains(skillId)) continue;
 
             Optional<SkillTaxonomy> taxonomyOpt = taxonomyRepository.findById(skillId);
             if (taxonomyOpt.isEmpty()) continue;
+            foundSkillIds.add(skillId);
 
             StudentSkillId id = new StudentSkillId(studentId, skillId);
             Optional<StudentSkill> existing = studentSkillRepository.findById(id);
-            if (existing.isPresent() && (existing.get().getSource() != SkillSource.CV_AI
-                    || Boolean.TRUE.equals(existing.get().getIsConfirmed()))) {
+            if (existing.isPresent() && existing.get().getSource() != SkillSource.CV_AI) {
                 continue;
             }
+            String assertion = String.valueOf(item.getOrDefault("assertion_status", "unknown"));
+            // Kỹ năng đã xác nhận và CV mới vẫn khẳng định có → giữ xác nhận, chỉ cập nhật minh chứng.
+            boolean keepConfirmed = existing.isPresent()
+                    && Boolean.TRUE.equals(existing.get().getIsConfirmed())
+                    && !NOT_YET_HELD.contains(assertion);
             StudentSkill studentSkill = existing.orElse(StudentSkill.builder()
                     .id(id)
                     .student(student)
@@ -154,9 +164,9 @@ public class AiCvProcessingHandler {
                 studentSkill.setConfidence(BigDecimal.valueOf(num.doubleValue()));
             }
 
-            // HUMAN-IN-THE-LOOP: Kỹ năng do AI tự động trích xuất từ CV phải để ở trạng thái
-            // chưa xác nhận (isConfirmed = false) để sinh viên rà soát và xác nhận thủ công.
-            studentSkill.setIsConfirmed(false);
+            // HUMAN-IN-THE-LOOP: AI không tự xác nhận. Kỹ năng mới luôn ở trạng thái chờ duyệt;
+            // chỉ giữ xác nhận sinh viên đã đặt trước đó khi CV mới vẫn nêu kỹ năng này.
+            studentSkill.setIsConfirmed(keepConfirmed);
             studentSkill.setEvidenceDocument(cvDocument);
             Map<String, Object> evidence = new HashMap<>();
             if (run.getId() != null) evidence.put("runId", run.getId().toString());
@@ -169,6 +179,11 @@ public class AiCvProcessingHandler {
 
             skillsToSave.add(studentSkill);
         }
+
+        List<StudentSkill> stale = studentSkillRepository.findByIdStudentId(studentId).stream()
+            .filter(s -> s.getSource() == SkillSource.CV_AI && !foundSkillIds.contains(s.getId().getSkillId()))
+            .toList();
+        if (!stale.isEmpty()) studentSkillRepository.deleteAll(stale);
 
         List<StudentSkill> saved = studentSkillRepository.saveAll(skillsToSave);
         return new CvProcessingResult(run, saved.stream().map(mapper::toStudentSkillResponse).toList());
